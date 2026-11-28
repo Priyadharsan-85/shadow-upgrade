@@ -1,0 +1,110 @@
+# How shadow-upgrade works
+
+This document is for contributors and curious users. It follows one call from
+the moment your app makes it to the line in the report.
+
+## 1. Recording
+
+`shadow-upgrade record -- <command>` starts your command with
+`NODE_OPTIONS=--require <dist/recorder/register.js>` and three environment
+variables: `SHADOW_PACKAGES`, `SHADOW_DIR` and optional limits.
+
+[`register.ts`](../src/recorder/register.ts) patches Node's `Module._load`. When
+application code (not another package in `node_modules`) requires a tracked
+package, it receives a proxy created by the [`Recorder`](../src/recorder/wrap.ts)
+instead of the real exports.
+
+### What a proxy does
+
+| Access | Behaviour |
+| --- | --- |
+| `lib.fn(...)` | Recorded as target `{ kind: 'export', module, path: ['fn'] }` |
+| `lib(...)`, `new lib.Class(...)` | Recorded with `path: []` / `construct: true` |
+| `lib.utils.fn(...)` | Plain namespace objects are followed: `path: ['utils', 'fn']` |
+| A call returns a class instance or function | The app gets a *handle proxy*; later calls on it are recorded as `{ kind: 'result', parent: <call id>, path: [...] }` |
+| A handle is passed back to the library | Encoded as `{ $t: 'live', id }` so replay can pass the same object |
+| A call returns a native `Promise` | Recorded when it settles, with `async: true` |
+
+Important details:
+
+- **`this` is always the real object**, never the proxy, so classes with
+  `#private` fields keep working.
+- **Calls made while the library is running are not recorded** (a depth guard),
+  so internal calls and callbacks do not pollute the recording.
+- **Identical calls from the same line with identical results are stored once.**
+- **Arguments are encoded before the call**, so a library that mutates its
+  arguments cannot change the recording.
+
+### Encoding values
+
+[`encode.ts`](../src/serialize/encode.ts) turns any value into JSON. JSON
+primitives stay as they are; everything else becomes a tagged object such as
+`{ "$t": "date", "v": 1796083200000 }`. It handles `undefined`, `NaN`, `-0`,
+`bigint`, dates, regexps, errors, maps, sets, typed arrays, cycles and class
+instances. It **never runs getters** (they could have side effects) and never
+throws.
+
+Each encoding reports three flags:
+
+- `opaque`: contains something that cannot be rebuilt (a function or promise).
+  The call is stored with `replayable: false`.
+- `redacted`: a secret was removed ([`redact.ts`](../src/redact.ts)).
+- `lossy`: truncated, getters skipped, or a class instance flattened.
+
+Redacted or lossy arguments are still replayed, but with `exact: false`: the
+recorded result is not used as a reference, because the replayed input is not
+exactly the original one.
+
+### Storage
+
+Records are buffered and appended to
+`.shadow/recordings/<package>@<version>/<session>.jsonl`, one file per process,
+next to a `<session>.meta.json` with Node version, platform, time zone, locale
+and redaction settings. See [recording-format.md](recording-format.md).
+
+## 2. Replaying
+
+[`install.ts`](../src/replay/install.ts) installs a version into its own
+sandbox folder with `npm install --ignore-scripts`, or copies a local folder
+(`--to-dir`). Exact versions are cached between runs.
+
+[`runner.ts`](../src/replay/runner.ts) starts
+[`worker.ts`](../src/replay/worker.ts) as a separate Node process:
+
+- the environment contains only what Node needs (`PATH`, temp folders, locale),
+  plus the recorded `TZ`. No secrets, no `NODE_OPTIONS`.
+- the whole process has a hard timeout, and each async call has its own.
+- results are written in batches, so a crash keeps the finished calls.
+
+The worker walks the records in id order. Ids grow in call order inside a
+session, so a parent call always runs before the calls made on its result. A
+missing function is reported as the `TypeError` your app would get.
+
+## 3. Comparing
+
+[`analyze.ts`](../src/analyze.ts) runs three replays in parallel: **old, old
+again, and new**.
+
+For every recorded call:
+
+1. Not replayable → `skipped`.
+2. The two old runs disagree → `unstable` (time, randomness, shared state).
+3. The call was recorded exactly but the old run gives a different result →
+   `unstable` (it depends on setup the replay cannot see, such as a plugin
+   registered with a callback).
+4. The new run could not reach the call (an earlier call in its chain changed)
+   → `unreachable`.
+5. Otherwise the old and new results are diffed by
+   [`diff.ts`](../src/diff/diff.ts), and remaining time and UUID noise is
+   removed by [`noise.ts`](../src/diff/noise.ts).
+
+Steps 2 and 3 are why the tool is quiet: it only reports differences it has
+shown to be caused by the version change.
+
+Changed calls are grouped by call label (`easydate().add().format()`) and by
+the shape of the difference, then sorted by severity and number of calls.
+
+## 4. Reporting
+
+The same report renders as colored text, Markdown for pull request comments
+(with a hidden marker so CI can update its own comment), or JSON.
