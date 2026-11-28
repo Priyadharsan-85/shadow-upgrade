@@ -29,3 +29,71 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+
+  action:
+    name: GitHub Action end to end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: shadow-upgrade
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The action works on the repository in the workspace root, so build a small
+      # app repository there: one commit on ms 2.0.0, then a Dependabot-style bump
+      # to 2.1.3. ms("1w") goes from undefined to a number (breaking) and
+      # ms(31557600000, { long: true }) from "366 days" to "365 days" (changed).
+      - name: Create an app repository with an upgrade
+        run: |
+          cp -r shadow-upgrade/test/fixtures/action-app/. .
+          echo "shadow-upgrade/" >> .gitignore
+          git init -q -b main
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -qm "base: ms 2.0.0"
+          npm install --save-exact --no-audit --no-fund ms@2.1.3
+          git add -A
+          git commit -qm "chore(deps): bump ms from 2.0.0 to 2.1.3"
+
+      - name: Run the action (records on the base revision, never fails)
+        id: lenient
+        uses: ./shadow-upgrade
+        with:
+          base-ref: HEAD~1
+          record-command: npm test
+          fail-on: never
+          comment: 'false'
+
+      - name: Check the report
+        env:
+          CODE: ${{ steps.lenient.outputs.exit-code }}
+          REPORT: ${{ steps.lenient.outputs.report }}
+        run: |
+          cat "$REPORT"
+          test "$CODE" = 0
+          grep -F '`ms` 2.0.0 → 2.1.3' "$REPORT"
+          grep -F 'undefined → 604800000' "$REPORT"
+          grep -F '"366 days" → "365 days"' "$REPORT"
+          grep -F '`src/durations.js:5`' "$REPORT"
+          grep -F '`src/durations.js:8`' "$REPORT"
+          grep -F '| 5 | 3 | 2 | 0 | 0 |' "$REPORT"
+
+      - name: Run the action again (reuses those recordings, default fail-on breaking)
+        id: strict
+        continue-on-error: true
+        uses: ./shadow-upgrade
+        with:
+          base-ref: HEAD~1
+          comment: 'false'
+
+      - name: Check that the breaking change failed the step
+        env:
+          CODE: ${{ steps.strict.outputs.exit-code }}
+          OUTCOME: ${{ steps.strict.outcome }}
+        run: |
+          echo "exit-code=$CODE outcome=$OUTCOME"
+          test "$CODE" = 1
+          test "$OUTCOME" = failure
