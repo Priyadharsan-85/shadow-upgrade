@@ -1,0 +1,333 @@
+import { compareSeverity, diffOutcomes, maxSeverity, typeOf, type DiffEntry, type Severity } from './diff/diff';
+import { partitionNoise } from './diff/noise';
+import { preview, previewArgs, previewOutcome } from './preview';
+import { loadRecordings } from './recordings';
+import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
+import { recordKey, replay } from './replay/runner';
+import type { CallRecord, Outcome } from './types';
+
+/** A problem the user can fix (missing recordings, bad arguments...). */
+export class AnalyzeError extends Error {
+  override name = 'AnalyzeError';
+}
+
+export type CallStatus =
+  /** Same behaviour on both versions. */
+  | 'same'
+  /** Behaviour changed. */
+  | 'changed'
+  /** Only informational differences (new properties, internal state). */
+  | 'minor'
+  /** Only differences in timestamps or random ids. */
+  | 'noise'
+  /** The old version itself does not give a stable answer, so nothing can be concluded. */
+  | 'unstable'
+  /** Not replayed (callbacks, timeouts...). */
+  | 'skipped'
+  /** Not reached on the new version because an earlier call in its chain changed. */
+  | 'unreachable';
+
+export interface CallVerdict {
+  key: string;
+  record: CallRecord;
+  label: string;
+  status: CallStatus;
+  reason?: string;
+  diffs: DiffEntry[];
+  baseline?: Outcome;
+  candidate?: Outcome;
+}
+
+export interface ChangeExample {
+  callsite?: string;
+  args: string;
+  before: string;
+  after: string;
+}
+
+export interface ChangeGroup {
+  label: string;
+  severity: Severity;
+  summary: string;
+  calls: number;
+  callsites: Array<{ site: string; calls: number }>;
+  examples: ChangeExample[];
+  diffs: DiffEntry[];
+}
+
+export interface Totals {
+  recorded: number;
+  compared: number;
+  same: number;
+  changed: number;
+  minor: number;
+  noise: number;
+  unstable: number;
+  skipped: number;
+  unreachable: number;
+}
+
+export type Verdict = 'safe' | 'review' | 'breaking' | 'unknown';
+
+export interface Report {
+  pkg: string;
+  recordedVersion: string;
+  from: { version: string; source: string };
+  to: { version: string; source: string };
+  verdict: Verdict;
+  totals: Totals;
+  groups: ChangeGroup[];
+  warnings: string[];
+  generatedAt: string;
+  durationMs: number;
+}
+
+export interface AnalyzeOptions {
+  pkg: string;
+  /** Recordings root (the folder that contains `recordings/`). */
+  dir: string;
+  to: Source;
+  /** Defaults to the recorded version from npm. */
+  from?: Source;
+  /** Which recorded version to use when several exist. */
+  recordedVersion?: string;
+  install?: InstallOptions;
+  /** Limit per replay process. */
+  timeoutMs?: number;
+  floatTolerance?: number;
+  /** Examples kept per change group. */
+  maxExamples?: number;
+  now?: number;
+}
+
+const COMPARED: ReadonlySet<CallStatus> = new Set(['same', 'changed', 'minor', 'noise']);
+
+/** "Used to <past>; now <present>." */
+const OUTCOME_PAST: Record<Outcome['kind'], string> = {
+  return: 'return a value',
+  throw: 'throw an error',
+  handle: 'return a library object',
+  skipped: 'be skipped',
+};
+const OUTCOME_PRESENT: Record<Outcome['kind'], string> = {
+  return: 'returns a value',
+  throw: 'throws an error',
+  handle: 'returns a library object',
+  skipped: 'is skipped',
+};
+
+/** Readable name of a call, following chains: `easydate().add().format()`. */
+export function makeLabeler(records: readonly CallRecord[]): (record: CallRecord) => string {
+  const byKey = new Map(records.map((record) => [recordKey(record), record]));
+  const memo = new Map<string, string>();
+  const label = (record: CallRecord, depth: number): string => {
+    const key = recordKey(record);
+    const cached = memo.get(key);
+    if (cached) return cached;
+    let text: string;
+    if (record.target.kind === 'export') {
+      const base = record.target.path.length > 0 ? `${record.target.module}.${record.target.path.join('.')}` : record.target.module;
+      text = record.construct ? `new ${base}()` : `${base}()`;
+    } else {
+      const parent = byKey.get(recordKey({ session: record.session, id: record.target.parent }));
+      const parentLabel = parent && depth < 4 ? label(parent, depth + 1) : '…';
+      const member = record.target.path.length > 0 ? `.${record.target.path.join('.')}` : '';
+      text = record.construct ? `new (${parentLabel}${member})()` : `${parentLabel}${member}()`;
+    }
+    memo.set(key, text);
+    return text;
+  };
+  return (record) => label(record, 0);
+}
+
+/** One sentence describing a difference. */
+export function describeDiff(entry: DiffEntry): string {
+  const where = entry.path === '$' ? 'The return value' : entry.path === '$error' ? 'The error' : `\`${entry.path}\``;
+  switch (entry.kind) {
+    case 'outcome':
+      return `Used to ${OUTCOME_PAST[entry.before as Outcome['kind']] ?? entry.before}; now ${OUTCOME_PRESENT[entry.after as Outcome['kind']] ?? entry.after}.`;
+    case 'type':
+      return `${where} changed type: ${typeOf(entry.before)} → ${typeOf(entry.after)} (${preview(entry.before, 30)} → ${preview(entry.after, 30)}).`;
+    case 'removed':
+      return `${where} is no longer present (was ${preview(entry.before, 40)}).`;
+    case 'added':
+      return `${where} is new (${preview(entry.after, 40)}).`;
+    case 'changed':
+      return `${where} changed: ${preview(entry.before, 40)} → ${preview(entry.after, 40)}.`;
+  }
+}
+
+const normalizePath = (path: string): string => path.replace(/\[\d+\]/g, '[*]');
+
+function significant(entries: DiffEntry[], now: number): DiffEntry[] {
+  return partitionNoise(entries, { now }).real.filter((entry) => entry.severity !== 'info');
+}
+
+interface Replays {
+  baselineA: Map<string, Outcome>;
+  baselineB: Map<string, Outcome>;
+  candidate: Map<string, Outcome>;
+}
+
+/** Decides what happened to one recorded call. */
+export function classify(record: CallRecord, replays: Replays, label: string, options: { now: number; floatTolerance?: number }): CallVerdict {
+  const key = recordKey(record);
+  const verdict = (status: CallStatus, reason?: string, extra: Partial<CallVerdict> = {}): CallVerdict => ({
+    key,
+    record,
+    label,
+    status,
+    ...(reason ? { reason } : {}),
+    diffs: [],
+    ...extra,
+  });
+
+  if (!record.replayable) return verdict('skipped', record.reason ?? 'not replayable');
+  const a = replays.baselineA.get(key);
+  const b = replays.baselineB.get(key);
+  const c = replays.candidate.get(key);
+  if (!a || !b) return verdict('skipped', 'replay did not finish');
+  if (a.kind === 'skipped') return verdict('skipped', a.reason);
+  if (b.kind === 'skipped' || significant(diffOutcomes(a, b), options.now).length > 0) {
+    return verdict('unstable', 'gives a different result on every run (time, randomness or shared state)', { baseline: a });
+  }
+  if (record.exact && record.outcome.kind !== 'skipped' && significant(diffOutcomes(record.outcome, a), options.now).length > 0) {
+    return verdict('unstable', 'the recorded result could not be reproduced on the old version (it depends on setup the replay cannot see)', { baseline: a });
+  }
+  if (!c) return verdict('skipped', 'replay did not finish', { baseline: a });
+  if (c.kind === 'skipped') return verdict('unreachable', c.reason, { baseline: a, candidate: c });
+
+  const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now });
+  if (real.length === 0) return verdict(noise.length > 0 ? 'noise' : 'same', undefined, { baseline: a, candidate: c });
+  const severity = maxSeverity(real);
+  return verdict(severity === 'info' ? 'minor' : 'changed', undefined, { diffs: real, baseline: a, candidate: c });
+}
+
+/** Groups changed calls by function and by the kind of difference. */
+export function groupChanges(verdicts: readonly CallVerdict[], maxExamples = 3): ChangeGroup[] {
+  const groups = new Map<string, { verdicts: CallVerdict[]; severity: Severity }>();
+  for (const verdict of verdicts) {
+    if (verdict.status !== 'changed' && verdict.status !== 'minor') continue;
+    const signature = [...new Set(verdict.diffs.slice(0, 5).map((d) => `${normalizePath(d.path)}:${d.kind}`))].sort().join(',');
+    const id = `${verdict.label}|${signature}`;
+    const severity = maxSeverity(verdict.diffs) ?? 'info';
+    const group = groups.get(id);
+    if (!group) groups.set(id, { verdicts: [verdict], severity });
+    else {
+      group.verdicts.push(verdict);
+      if (compareSeverity(severity, group.severity) > 0) group.severity = severity;
+    }
+  }
+
+  const result: ChangeGroup[] = [];
+  for (const { verdicts: members, severity } of groups.values()) {
+    const first = members[0] as CallVerdict;
+    const ordered = [...first.diffs].sort((x, y) => compareSeverity(y.severity, x.severity));
+    const top = ordered[0] as DiffEntry;
+    const extra = first.diffs.length - 1;
+    const summary = `${describeDiff(top)}${extra > 0 ? ` (+${extra} more difference${extra === 1 ? '' : 's'})` : ''}`;
+
+    const sites = new Map<string, number>();
+    for (const member of members) {
+      const site = member.record.callsite ?? 'unknown location';
+      sites.set(site, (sites.get(site) ?? 0) + 1);
+    }
+    result.push({
+      label: first.label,
+      severity,
+      summary,
+      calls: members.length,
+      callsites: [...sites].map(([site, calls]) => ({ site, calls })).sort((x, y) => y.calls - x.calls || x.site.localeCompare(y.site)),
+      examples: members.slice(0, maxExamples).map((member) => ({
+        ...(member.record.callsite ? { callsite: member.record.callsite } : {}),
+        args: previewArgs(member.record.args, 100),
+        before: previewOutcome(member.baseline as Outcome, 100),
+        after: previewOutcome(member.candidate as Outcome, 100),
+      })),
+      diffs: ordered.slice(0, 10),
+    });
+  }
+  return result.sort((x, y) => compareSeverity(y.severity, x.severity) || y.calls - x.calls || x.label.localeCompare(y.label));
+}
+
+export function totalsOf(verdicts: readonly CallVerdict[]): Totals {
+  const totals: Totals = { recorded: verdicts.length, compared: 0, same: 0, changed: 0, minor: 0, noise: 0, unstable: 0, skipped: 0, unreachable: 0 };
+  for (const verdict of verdicts) {
+    totals[verdict.status]++;
+    if (COMPARED.has(verdict.status)) totals.compared++;
+  }
+  return totals;
+}
+
+export function verdictOf(groups: readonly ChangeGroup[], totals: Totals): Verdict {
+  if (groups.some((group) => group.severity === 'breaking')) return 'breaking';
+  if (groups.some((group) => group.severity === 'changed')) return 'review';
+  return totals.compared === 0 ? 'unknown' : 'safe';
+}
+
+/** Records → replay old twice and new once → classify → group. */
+export async function analyze(options: AnalyzeOptions): Promise<Report & { verdicts: CallVerdict[] }> {
+  const started = Date.now();
+  const now = options.now ?? Date.now();
+  const loaded = loadRecordings(options.dir, options.pkg, options.recordedVersion);
+  if (!loaded) {
+    throw new AnalyzeError(`No recordings found for "${options.pkg}" in ${options.dir}. Record some first: shadow-upgrade record -- <your command>`);
+  }
+  const warnings: string[] = [];
+  if (loaded.malformed > 0) warnings.push(`${loaded.malformed} recording line(s) could not be read and were ignored.`);
+
+  const fromSource: Source = options.from ?? { kind: 'npm', spec: loaded.version };
+  const [fromInstall, toInstall] = await Promise.all([installPackage(options.pkg, fromSource, options.install), installPackage(options.pkg, options.to, options.install)]);
+  if (fromInstall.version !== loaded.version) {
+    warnings.push(`Calls were recorded with ${loaded.version} but the baseline is ${fromInstall.version}; results that differ from the recording are reported as unstable.`);
+  }
+  if (fromInstall.version === toInstall.version && options.from === undefined) {
+    warnings.push(`The target version (${toInstall.version}) is the same as the recorded version.`);
+  }
+
+  const firstMeta = loaded.metas.values().next().value;
+  const redaction = firstMeta?.redaction ?? { enabled: true, extraKeys: [] };
+  const byZone = new Map<string, CallRecord[]>();
+  for (const record of loaded.records) {
+    const zone = loaded.metas.get(record.session)?.timeZone ?? '';
+    const list = byZone.get(zone);
+    if (list) list.push(record);
+    else byZone.set(zone, [record]);
+  }
+
+  const replays: Replays = { baselineA: new Map(), baselineB: new Map(), candidate: new Map() };
+  for (const [zone, records] of byZone) {
+    const common = { records, timeZone: zone || undefined, redaction, timeoutMs: options.timeoutMs };
+    const [a, b, c] = await Promise.all([
+      replay({ ...common, installDir: fromInstall.dir }),
+      replay({ ...common, installDir: fromInstall.dir }),
+      replay({ ...common, installDir: toInstall.dir }),
+    ]);
+    for (const [run, target, name] of [
+      [a, replays.baselineA, fromInstall.version],
+      [b, replays.baselineB, fromInstall.version],
+      [c, replays.candidate, toInstall.version],
+    ] as const) {
+      for (const [key, outcome] of run.outcomes) target.set(key, outcome);
+      if (run.timedOut) warnings.push(`Replay on ${name} timed out; unfinished calls are reported as skipped.`);
+    }
+  }
+
+  const label = makeLabeler(loaded.records);
+  const verdicts = loaded.records.map((record) => classify(record, replays, label(record), { now, floatTolerance: options.floatTolerance }));
+  const groups = groupChanges(verdicts, options.maxExamples);
+  const totals = totalsOf(verdicts);
+  return {
+    pkg: options.pkg,
+    recordedVersion: loaded.version,
+    from: { version: fromInstall.version, source: describeSource(fromSource) },
+    to: { version: toInstall.version, source: describeSource(options.to) },
+    verdict: verdictOf(groups, totals),
+    totals,
+    groups,
+    warnings: [...new Set(warnings)],
+    generatedAt: new Date(now).toISOString(),
+    durationMs: Date.now() - started,
+    verdicts,
+  };
+}
