@@ -1,0 +1,182 @@
+/**
+ * Replay worker. Runs in its own Node.js process with the package version
+ * under test installed in a sandbox folder:
+ *
+ *   node worker.js <job.json>
+ *
+ * Results are appended to the job's output file as JSON lines, in batches,
+ * so a crash or timeout still leaves the calls that finished.
+ */
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { handleClass, isHandle } from '../handles';
+import { createRedactor } from '../redact';
+import { decode, encode, type EncodeOptions } from '../serialize';
+import type { CallRecord, Outcome } from '../types';
+
+export interface ReplayJob {
+  installDir: string;
+  records: CallRecord[];
+  outFile: string;
+  callTimeoutMs: number;
+  redaction: { enabled: boolean; extraKeys: string[] };
+}
+
+export interface ReplayLine {
+  key: string;
+  outcome: Outcome;
+}
+
+export const recordKey = (record: Pick<CallRecord, 'session' | 'id'>): string => `${record.session}#${record.id}`;
+
+const SNAPSHOT_LIMITS: EncodeOptions = { maxDepth: 4, maxItems: 50, maxString: 2000 };
+
+class MissingLiveObject extends Error {}
+
+type AnyFunction = (...args: unknown[]) => unknown;
+
+function withTimeout<T>(value: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`shadow-upgrade: call did not settle within ${ms}ms`)), ms);
+    value.then(
+      (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+export class ReplaySession {
+  private readonly modules = new Map<string, { ok: true; value: unknown } | { ok: false; error: unknown }>();
+  private readonly live = new Map<string, unknown>();
+  private readonly liveIds = new WeakMap<object, number>();
+  private readonly requireFromSandbox: NodeJS.Require;
+  private readonly encodeOptions: EncodeOptions;
+
+  constructor(private readonly job: Pick<ReplayJob, 'installDir' | 'callTimeoutMs' | 'redaction'>) {
+    this.requireFromSandbox = createRequire(path.join(job.installDir, 'package.json'));
+    const redactor = job.redaction.enabled ? createRedactor({ extraKeys: job.redaction.extraKeys }) : undefined;
+    this.encodeOptions = { redactor, liveRef: (value) => this.liveId(value) };
+  }
+
+  private liveId(value: object): number | undefined {
+    return this.liveIds.get(value);
+  }
+
+  private loadModule(name: string): unknown {
+    let entry = this.modules.get(name);
+    if (!entry) {
+      try {
+        entry = { ok: true, value: this.requireFromSandbox(name) };
+      } catch (error) {
+        entry = { ok: false, error };
+      }
+      this.modules.set(name, entry);
+    }
+    if (!entry.ok) throw entry.error;
+    return entry.value;
+  }
+
+  private outcomeOf(record: CallRecord, value: unknown): Outcome {
+    if (isHandle(value)) {
+      this.live.set(recordKey(record), value);
+      if (!this.liveIds.has(value)) this.liveIds.set(value, record.id);
+      const outcome: Extract<Outcome, { kind: 'handle' }> = { kind: 'handle', cls: handleClass(value) };
+      if (typeof value === 'object') outcome.snapshot = encode(value, { ...SNAPSHOT_LIMITS, redactor: this.encodeOptions.redactor }).value;
+      return outcome;
+    }
+    return { kind: 'return', value: encode(value, this.encodeOptions).value };
+  }
+
+  async replay(record: CallRecord): Promise<Outcome> {
+    if (!record.replayable) return { kind: 'skipped', reason: record.reason ?? 'not replayable' };
+
+    let args: unknown[];
+    try {
+      args = record.args.map((arg) =>
+        decode(arg, {
+          live: (id) => {
+            const key = recordKey({ session: record.session, id });
+            if (!this.live.has(key)) throw new MissingLiveObject(key);
+            return this.live.get(key);
+          },
+        }),
+      );
+    } catch (error) {
+      const reason = error instanceof MissingLiveObject ? 'depends on a library object that was not produced' : `arguments cannot be rebuilt: ${(error as Error).message}`;
+      return { kind: 'skipped', reason };
+    }
+
+    let base: unknown;
+    if (record.target.kind === 'result') {
+      const parentKey = recordKey({ session: record.session, id: record.target.parent });
+      if (!this.live.has(parentKey)) return { kind: 'skipped', reason: 'depends on a library object that was not produced' };
+      base = this.live.get(parentKey);
+    }
+
+    try {
+      if (record.target.kind === 'export') base = this.loadModule(record.target.module);
+      const keyPath = record.target.path;
+      let holder: unknown = undefined;
+      let fn: unknown = base;
+      for (const key of keyPath) {
+        holder = fn;
+        fn = (fn as Record<string, unknown>)[key];
+      }
+      if (typeof fn !== 'function') {
+        const label = keyPath.length > 0 ? keyPath.join('.') : 'module export';
+        throw new TypeError(`${label} is not a function`);
+      }
+      let result: unknown = record.construct ? Reflect.construct(fn as new (...a: unknown[]) => unknown, args) : Reflect.apply(fn as AnyFunction, holder, args);
+      if (record.async && result instanceof Promise) result = await withTimeout(result, this.job.callTimeoutMs);
+      return this.outcomeOf(record, result);
+    } catch (error) {
+      return { kind: 'throw', error: encode(error, this.encodeOptions).value };
+    }
+  }
+}
+
+async function main(jobFile: string): Promise<void> {
+  const job = JSON.parse(fs.readFileSync(jobFile, 'utf8')) as ReplayJob;
+  // Library code may throw from timers or forget a rejection; keep replaying the other calls.
+  process.on('uncaughtException', () => undefined);
+  process.on('unhandledRejection', () => undefined);
+
+  const session = new ReplaySession(job);
+  const fd = fs.openSync(job.outFile, 'w');
+  let batch: string[] = [];
+  const flush = () => {
+    if (batch.length === 0) return;
+    fs.writeSync(fd, `${batch.join('\n')}\n`);
+    batch = [];
+  };
+  for (const record of job.records) {
+    const line: ReplayLine = { key: recordKey(record), outcome: await session.replay(record) };
+    batch.push(JSON.stringify(line));
+    if (batch.length >= 50) flush();
+  }
+  flush();
+  fs.closeSync(fd);
+}
+
+if (require.main === module) {
+  const jobFile = process.argv[2];
+  if (!jobFile) {
+    process.stderr.write('usage: worker.js <job.json>\n');
+    process.exit(2);
+  }
+  main(jobFile).then(
+    // Exit explicitly: library timers or sockets must not keep the worker alive.
+    () => process.exit(0),
+    (error: unknown) => {
+      process.stderr.write(`${(error as Error)?.stack ?? String(error)}\n`);
+      process.exit(1);
+    },
+  );
+}
