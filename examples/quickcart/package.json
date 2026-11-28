@@ -1,0 +1,11 @@
+{
+  "name": "quickcart",
+  "private": true,
+  "description": "Demo shop used in the shadow-upgrade README. easydate is a local test fixture.",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "easydate": "file:../../test/fixtures/easydate-2"
+  }
+}

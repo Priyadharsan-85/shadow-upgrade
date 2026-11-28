@@ -1,6 +1,25 @@
-# shadow-upgrade
+<p align="center">
+  <img src="docs/images/banner.svg" alt="shadow-upgrade: catch silent breaking changes before you merge a dependency upgrade" width="100%">
+</p>
 
-**Catch silent breaking changes before you merge a dependency upgrade.**
+<p align="center">
+  <a href="https://github.com/Priyadharsan-85/shadow-upgrade/actions/workflows/ci.yml"><img src="https://github.com/Priyadharsan-85/shadow-upgrade/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Priyadharsan-85/shadow-upgrade/releases"><img src="https://img.shields.io/github/v/release/Priyadharsan-85/shadow-upgrade?color=8250df" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&amp;logoColor=white" alt="Node.js 20 or newer">
+  <img src="https://img.shields.io/badge/runtime%20dependencies-0-2ea043" alt="Zero runtime dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#try-it-in-two-minutes">Demo</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#github-action-for-dependabot-and-renovate-prs">GitHub Action</a> ·
+  <a href="#cli-reference">CLI</a> ·
+  <a href="docs/how-it-works.md">Internals</a>
+</p>
+
+---
 
 Your tests pass, Dependabot says the upgrade is fine, you merge it, and a week
 later customers are reading `12/05/2026` as 12 May instead of 5 December.
@@ -11,57 +30,26 @@ same function name.
 replays those exact calls against the new version, and shows you every call
 that now behaves differently, with the line of your code that made it.
 
-```text
-$ shadow-upgrade check easydate --to 3.0.0
+<p align="center">
+  <img src="docs/images/check-output.svg" alt="Terminal output: shadow-upgrade check easydate 2.0.0 → 3.0.0 compared 30 calls; easydate.format() at src/invoice.js:5 and easydate().add().format() at src/tracking.js:5 now return MM/DD/YYYY instead of DD/MM/YYYY" width="860">
+</p>
 
-shadow-upgrade · easydate 2.0.0 → 3.0.0
-REVIEW  Behaviour changes found. Review them before merging.
-
-  compared 25 · same 15 · changed 10 · unstable 0 · not replayed 0
-
-  ▲ easydate.format()  changed  (5 calls)
-    The return value changed: "01/12/2026" → "12/01/2026".
-    at src/invoice.js:2 (5×)
-    e.g. easydate.format(1796083200000)
-      2.0.0 → "01/12/2026"
-      3.0.0 → "12/01/2026"
-
-  ▲ easydate().add().format()  changed  (5 calls)
-    The return value changed: "03/12/2026" → "12/03/2026".
-    at src/tracking.js:2 (5×)
-    e.g. easydate(1796083200000).add(2).format()
-      2.0.0 → "03/12/2026"
-      3.0.0 → "12/03/2026"
-```
-
-*(Real output from the end-to-end test app in this repository. `src/checkout.js`
-passes an explicit format, is unaffected, and is correctly not reported.)*
+<sub>Real output from [`examples/quickcart`](examples/quickcart). `src/checkout.js`
+passes an explicit format, is unaffected, and is correctly not reported.</sub>
 
 ## Why this exists
 
-- **Tests miss most library usage.** A study of real Java projects found tests
-  exercise only about 58% of direct and 20% of transitive dependency calls
-  ([arXiv:2109.11921](https://arxiv.org/abs/2109.11921)).
-- **Static tools cannot see behaviour.** API-diff tools catch renamed or removed
-  functions, but a function that keeps its signature and returns something
-  different is invisible to them.
-- **Research has shown record-and-replay works**
-  ([GILESI](https://arxiv.org/abs/2507.20814) reports 96% recall on seeded
-  behavioural breaks), but the published tools are Java research prototypes.
-  shadow-upgrade brings the idea to Node.js as a tool you can run today.
+| The problem | What happens today | What shadow-upgrade does |
+| --- | --- | --- |
+| **Tests miss most library usage.** Tests exercise only about 58% of direct and 20% of transitive dependency calls ([arXiv:2109.11921](https://arxiv.org/abs/2109.11921)). | The upgrade PR is green because the changed path was never tested. | Records the calls your app *really* makes, from tests, scripts or a staging server. |
+| **Static tools cannot see behaviour.** | API-diff tools catch renamed or removed functions, but not a function that returns something different. | Runs the old and new versions on the same inputs and diffs the results. |
+| **Record-and-replay works, but only in research.** [GILESI](https://arxiv.org/abs/2507.20814) reports 96% recall on seeded behavioural breaks. | The published tools are Java research prototypes. | Brings the idea to Node.js as a CLI and a GitHub Action you can run today. |
 
 ## How it works
 
-```text
- 1. RECORD                     2. REPLAY                          3. COMPARE
- ┌──────────────────────┐     ┌────────────────────────────┐     ┌──────────────────────────┐
- │ your app / tests     │     │ sandbox: easydate@2.0.0 ×2 │     │ old run A == old run B?  │
- │   require('easydate')│ ──▶ │ sandbox: easydate@3.0.0 ×1 │ ──▶ │   no  → unstable, ignore │
- │   ↳ proxy records    │     │ same calls, same arguments │     │   yes → diff old vs new  │
- │     every call       │     │ separate Node processes    │     │ group, explain, report   │
- └──────────────────────┘     └────────────────────────────┘     └──────────────────────────┘
-        .shadow/*.jsonl
-```
+<p align="center">
+  <img src="docs/images/how-it-works.svg" alt="Four stages: record calls through a proxy, replay them in sandboxes twice on the old version and once on the new one, compare, and report" width="100%">
+</p>
 
 1. **Record.** `shadow-upgrade record -- npm test` preloads a tiny hook. When
    your code `require`s a tracked package, it gets back a transparent proxy that
@@ -77,11 +65,48 @@ passes an explicit format, is unaffected, and is correctly not reported.)*
 3. **Compare.** The old version is replayed **twice**. If those two runs
    disagree, the call depends on time, randomness or hidden state, so it is
    marked *unstable* and never reported as a change. Stable calls are diffed
-   structurally against the new version. Results are grouped by function and
-   kind of change, with severities:
-   - **breaking:** a call now throws, a value changed type, a property disappeared
-   - **changed:** same type, different value
-   - **info:** new properties or a library object's internal state changed
+   structurally against the new version.
+4. **Report.** Changes are grouped by function and kind of change, sorted by
+   severity, and rendered as text, a Markdown pull request comment, or JSON.
+
+### What happens to each recorded call
+
+```mermaid
+flowchart TD
+    A([recorded call]) --> B{replayable?}
+    B -- "no: callback or promise argument" --> S[not replayed]
+    B -- yes --> C{old run A equals old run B?}
+    C -- no --> U[unstable: ignored]
+    C -- yes --> E{"recorded exactly, but the old run<br/>no longer matches the recording?"}
+    E -- yes --> U
+    E -- no --> R{did the new run reach the call?}
+    R -- "no: an earlier call in its chain changed" --> S
+    R -- yes --> D{diff old vs new}
+    D -- equal --> SAME[same]
+    D -- "new property, internal state" --> INFO[info]
+    D -- "same type, different value" --> CH[changed]
+    D -- "throws, type changed, property removed" --> BR[breaking]
+
+    classDef same fill:#dafbe1,stroke:#2ea043,color:#1f2328
+    classDef info fill:#ddf4ff,stroke:#0969da,color:#1f2328
+    classDef changed fill:#fff8c5,stroke:#bf8700,color:#1f2328
+    classDef breaking fill:#ffebe9,stroke:#cf222e,color:#1f2328
+    classDef ignored fill:#eaeef2,stroke:#8c959f,color:#1f2328
+    class SAME same
+    class INFO info
+    class CH changed
+    class BR breaking
+    class U,S ignored
+```
+
+This is why the tool stays quiet: it only reports differences it has shown to
+be caused by the version change.
+
+| Severity | Meaning | Example |
+| --- | --- | --- |
+| ✖ **breaking** | A call now throws, a value changed type, or a property disappeared | `parse('nope')` returned an invalid `Date`, now it throws `RangeError` |
+| ▲ **changed** | Same type, different value | `format(d)` returned `"01/12/2026"`, now `"12/01/2026"` |
+| ℹ **info** | New properties, or a library object's internal state changed | A returned object gained a new `quarter` field |
 
 ## Quick start
 
@@ -106,6 +131,22 @@ shadow-upgrade check dayjs --to 1.11.13
 shadow-upgrade check dayjs --to latest --format markdown --output report.md
 ```
 
+## Try it in two minutes
+
+[`examples/quickcart`](examples/quickcart) is a tiny shop that formats invoice,
+delivery and receipt dates with a fixture library whose version 3 silently
+switches its default date order.
+
+```bash
+npm install && npm run build
+cd examples/quickcart && npm install
+node ../../dist/cli/index.js record -- node index.js
+node ../../dist/cli/index.js check easydate \
+  --from-dir ../../test/fixtures/easydate-2 --to-dir ../../test/fixtures/easydate-3
+```
+
+You get the report shown at the top of this page.
+
 <a id="recording"></a>
 ### Recording tips
 
@@ -120,6 +161,27 @@ shadow-upgrade check dayjs --to latest --format markdown --output report.md
 
 ## GitHub Action for Dependabot and Renovate PRs
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Bot as Dependabot / Renovate
+    participant CI as GitHub Actions
+    participant SU as shadow-upgrade
+    Bot->>CI: opens PR: easydate 2.0.0 → 3.0.0
+    CI->>SU: run the action
+    alt record-command is set
+        SU->>SU: record on the base branch (e.g. npm test)
+    else
+        SU->>SU: use recordings committed in .shadow/
+    end
+    SU->>SU: compare package.json and package-lock.json of base and head
+    loop every upgraded dependency with recordings
+        SU->>SU: replay old ×2 and new ×1, then compare
+    end
+    SU-->>CI: job summary, pass or fail by fail-on
+    SU-->>Bot: one PR comment, updated on every push
+```
+
 ```yaml
 name: Shadow Upgrade
 on: pull_request
@@ -133,22 +195,75 @@ jobs:
     if: github.actor == 'dependabot[bot]' || github.actor == 'renovate[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
-      - uses: Priyadharsan-85/shadow-upgrade@main
+      - uses: Priyadharsan-85/shadow-upgrade@v0.1.0
         with:
           record-command: npm test # records on the base branch; omit to use committed recordings
           fail-on: breaking         # or: changed, never
 ```
 
-The action detects which dependencies the PR upgrades, checks each one that has
-recordings, writes the report to the job summary, and posts (or updates) one
-comment on the pull request.
+| Input | Default | Description |
+| --- | --- | --- |
+| `record-command` | *(empty)* | Command to record on the base revision. Empty: use committed recordings. |
+| `fail-on` | `breaking` | Fail the job on `breaking`, on any `changed` behaviour, or `never`. |
+| `recordings-dir` | `.shadow` | Recordings folder, relative to the repository root. |
+| `base-ref` | PR base branch | Revision before the upgrade. |
+| `comment` | `true` | Post or update one pull request comment with the report. |
+| `github-token` | `github.token` | Token used to comment. |
+
+Outputs: `report` (path of the Markdown report) and `exit-code` (`0` ok, `1`
+fail-on reached, `2` error).
+
+<details>
+<summary><b>What the pull request comment looks like</b> (real report from the demo)</summary>
+
+<br>
+
+### Shadow Upgrade: `easydate` 2.0.0 → 3.0.0
+
+🟡 **Behaviour changes found. Please review them before merging.**
+
+| Calls compared | Same | Changed | Unstable | Not replayed |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | 20 | 10 | 0 | 0 |
+
+#### 1. 🟡 `easydate.format()` · changed
+
+The return value changed: "01/12/2026" → "12/01/2026".
+
+- **Calls affected:** 5
+- **Where:** `src/invoice.js:5` (5)
+
+````text
+easydate.format(1796083200000)
+  2.0.0: "01/12/2026"
+  3.0.0: "12/01/2026"
+  at src/invoice.js:5
+````
+
+#### 2. 🟡 `easydate().add().format()` · changed
+
+The return value changed: "03/12/2026" → "12/03/2026".
+
+- **Calls affected:** 5
+- **Where:** `src/tracking.js:5` (5)
+
+````text
+easydate(1796083200000).add(2).format()
+  2.0.0: "03/12/2026"
+  3.0.0: "12/03/2026"
+  at src/tracking.js:5
+````
+
+<sub>Replayed 30 recorded calls (recorded on 2.0.0) in 0.3s · Unstable calls give different results on every run and are not counted as changes</sub>
+
+</details>
 
 ## CLI reference
 
@@ -185,13 +300,26 @@ console.log(renderMarkdown(report));
   your database.
 - **Property reads are not recorded**, only calls. A changed constant shows up
   only through the calls that use it.
+- **`review` reads `package-lock.json`** and checks direct `dependencies`. Yarn
+  and pnpm lockfiles fall back to the ranges in `package.json`.
 
 ## Roadmap
 
-- ESM support through `module.register` hooks
-- Recording from production-like traffic with sampling
-- Optional local-LLM explanations that link a change to the changelog entry
-- A study: replaying hundreds of real Dependabot upgrades from popular projects
+- [ ] Publish to npm
+- [ ] ESM support through `module.register` hooks
+- [ ] Recording from production-like traffic with sampling
+- [ ] Optional local-LLM explanations that link a change to the changelog entry
+- [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
+
+## Documentation
+
+| Document | For |
+| --- | --- |
+| [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
+| [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
+| [Contributing](CONTRIBUTING.md) | Setting up, testing, sending a pull request |
+| [Security](SECURITY.md) | Reporting a vulnerability, safe use |
+| [Changelog](CHANGELOG.md) | What changed in each release |
 
 ## Development
 
@@ -200,8 +328,7 @@ npm install
 npm test        # builds, then runs every test with the built-in node:test runner
 ```
 
-There are no runtime dependencies. See [docs/how-it-works.md](docs/how-it-works.md)
-for the internals and [CONTRIBUTING.md](CONTRIBUTING.md) to get involved.
+There are no runtime dependencies.
 
 ## License
 
