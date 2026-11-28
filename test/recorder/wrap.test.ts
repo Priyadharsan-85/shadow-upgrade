@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createRedactor } from '../../src/redact';
+import { Recorder } from '../../src/recorder/wrap';
+import type { CallRecord } from '../../src/types';
+
+class EasyDate {
+  // A real private field: proxies must never be used as `this` for it.
+  #ms: number;
+  constructor(ms: number) {
+    this.#ms = ms;
+  }
+  add(days: number): EasyDate {
+    return new EasyDate(this.#ms + days * 86_400_000);
+  }
+  format(): string {
+    const d = new Date(this.#ms);
+    return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+  }
+  isBefore(other: EasyDate): boolean {
+    return this.#ms < other.#ms;
+  }
+}
+
+function makeLibrary() {
+  const lib = Object.assign((ms: number) => new EasyDate(ms), {
+    EasyDate,
+    format: (ms: number) => new EasyDate(ms).format(),
+    parse(text: string): number {
+      if (!/^\d+$/.test(text)) throw new TypeError(`Invalid date: ${text}`);
+      return Number(text);
+    },
+    async later(value: number): Promise<number> {
+      return value * 2;
+    },
+    map<T, U>(items: T[], fn: (item: T) => U): U[] {
+      return items.map(fn);
+    },
+    settings: { user: 'priya', password: 'hunter2' },
+    utils: {
+      pad(n: number): string {
+        return String(n).padStart(2, '0');
+      },
+    },
+  });
+  return lib;
+}
+
+function setup(options: { maxCalls?: number } = {}) {
+  const records: CallRecord[] = [];
+  const recorder = new Recorder({
+    pkg: 'easydate',
+    version: '2.0.0',
+    session: 'test',
+    sink: (record) => records.push(record),
+    redactor: createRedactor(),
+    now: () => 1000,
+    ...options,
+  });
+  const lib = recorder.wrapModule(makeLibrary(), 'easydate');
+  return { lib, records, recorder };
+}
+
+describe('Recorder', () => {
+  it('records export calls with arguments, results and the callsite', () => {
+    const { lib, records } = setup();
+    assert.equal(lib.format(0), '01/01/1970');
+    assert.equal(records.length, 1);
+    const [record] = records as [CallRecord];
+    assert.deepEqual(record.target, { kind: 'export', module: 'easydate', path: ['format'] });
+    assert.deepEqual(record.args, [0]);
+    assert.deepEqual(record.outcome, { kind: 'return', value: '01/01/1970' });
+    assert.equal(record.replayable, true);
+    assert.equal(record.exact, true);
+    assert.equal(record.time, 1000);
+    assert.match(record.callsite ?? '', /wrap\.test\.js:\d+$/);
+  });
+
+  it('follows chains of calls on returned library objects', () => {
+    const { lib, records } = setup();
+    assert.equal(lib(0).add(1).format(), '02/01/1970');
+    assert.equal(records.length, 3);
+    const [root, add, format] = records as [CallRecord, CallRecord, CallRecord];
+    assert.deepEqual(root.target, { kind: 'export', module: 'easydate', path: [] });
+    assert.equal(root.outcome.kind, 'handle');
+    assert.equal(root.outcome.kind === 'handle' && root.outcome.cls, 'EasyDate');
+    assert.deepEqual(add.target, { kind: 'result', parent: root.id, path: ['add'] });
+    assert.deepEqual(format.target, { kind: 'result', parent: add.id, path: ['format'] });
+    assert.deepEqual(format.outcome, { kind: 'return', value: '02/01/1970' });
+  });
+
+  it('records library objects passed back as arguments as live references', () => {
+    const { lib, records } = setup();
+    const a = lib(0);
+    const b = lib(1000);
+    assert.equal(a.isBefore(b), true);
+    const call = records.at(-1) as CallRecord;
+    assert.deepEqual(call.args, [{ $t: 'live', id: (records[1] as CallRecord).id }]);
+    assert.equal(call.replayable, true);
+  });
+
+  it('keeps classes, constructors and instanceof working', () => {
+    const { lib, records } = setup();
+    const date = new lib.EasyDate(0);
+    assert.ok(date instanceof lib.EasyDate);
+    assert.ok(lib(5) instanceof EasyDate);
+    assert.equal(date.format(), '01/01/1970');
+    assert.equal((records[0] as CallRecord).construct, true);
+    assert.deepEqual((records[0] as CallRecord).target, { kind: 'export', module: 'easydate', path: ['EasyDate'] });
+  });
+
+  it('records thrown errors and rethrows them unchanged', () => {
+    const { lib, records } = setup();
+    assert.throws(() => lib.parse('soon'), { name: 'TypeError', message: 'Invalid date: soon' });
+    assert.deepEqual((records[0] as CallRecord).outcome, {
+      kind: 'throw',
+      error: { $t: 'error', name: 'TypeError', message: 'Invalid date: soon' },
+    });
+  });
+
+  it('records async calls once the promise settles', async () => {
+    const { lib, records } = setup();
+    const pending = lib.later(21);
+    assert.equal(records.length, 0);
+    assert.equal(await pending, 42);
+    assert.equal(records.length, 1);
+    assert.equal((records[0] as CallRecord).async, true);
+    assert.deepEqual((records[0] as CallRecord).outcome, { kind: 'return', value: 42 });
+  });
+
+  it('marks calls with callbacks as not replayable and skips nested library calls', () => {
+    const { lib, records } = setup();
+    assert.deepEqual(
+      lib.map([1, 2], (n) => lib.utils.pad(n)),
+      ['01', '02'],
+    );
+    assert.equal(records.length, 1, 'calls made inside the library call are not recorded');
+    assert.equal((records[0] as CallRecord).replayable, false);
+    assert.equal(lib.utils.pad(3), '03');
+    assert.deepEqual((records[1] as CallRecord).target.kind === 'export' && (records[1] as CallRecord).target, {
+      kind: 'export',
+      module: 'easydate',
+      path: ['utils', 'pad'],
+    });
+  });
+
+  it('deduplicates identical calls from the same line', () => {
+    const { lib, records } = setup();
+    for (let i = 0; i < 5; i++) lib.format(0);
+    assert.equal(records.length, 1);
+  });
+
+  it('stops recording at the configured limit but keeps working', () => {
+    const { lib, records, recorder } = setup({ maxCalls: 2 });
+    for (let i = 0; i < 5; i++) assert.equal(typeof lib.format(i * 86_400_000), 'string');
+    assert.equal(records.length, 2);
+    assert.equal(recorder.count, 2);
+  });
+
+  it('marks redacted arguments as inexact', () => {
+    const { lib, records } = setup();
+    lib.utils.pad({ token: 'abc' } as unknown as number);
+    assert.equal((records[0] as CallRecord).exact, false);
+    assert.deepEqual((records[0] as CallRecord).args, [{ $t: 'object', v: { token: { $t: 'redacted' } } }]);
+  });
+
+  it('returns stable identities for repeated property access', () => {
+    const { lib } = setup();
+    assert.equal(lib.format, lib.format);
+    assert.equal(lib.utils, lib.utils);
+    const date = lib(0);
+    assert.equal(date.format, date.format);
+    assert.equal(lib.settings.password, 'hunter2', 'non-function values are passed through');
+  });
+});
