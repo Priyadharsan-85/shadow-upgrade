@@ -68,6 +68,7 @@ describe('loadConfig', () => {
       packages: [],
       dir: path.join(cwd, '.shadow'),
       maxCalls: 20_000,
+      sample: 1,
       includeDependencies: false,
       redact: true,
       redactKeys: [],
@@ -82,5 +83,11 @@ describe('loadConfig', () => {
     assert.equal(config.maxCalls, 50);
     assert.equal(config.redact, false);
     assert.deepEqual(config.redactKeys, ['aadhaar']);
+    assert.equal(config.sample, 1);
+  });
+
+  it('reads the sample rate and ignores invalid ones', () => {
+    assert.equal(loadConfig({ SHADOW_SAMPLE: '0.05' }).sample, 0.05);
+    for (const bad of ['0', '-1', '1.5', 'abc']) assert.equal(loadConfig({ SHADOW_SAMPLE: bad }).sample, 1, bad);
   });
 });

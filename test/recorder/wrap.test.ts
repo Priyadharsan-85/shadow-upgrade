@@ -46,7 +46,7 @@ function makeLibrary() {
   return lib;
 }
 
-function setup(options: { maxCalls?: number } = {}) {
+function setup(options: { maxCalls?: number; sample?: number; random?: () => number } = {}) {
   const records: CallRecord[] = [];
   const recorder = new Recorder({
     pkg: 'easydate',
@@ -155,6 +155,35 @@ describe('Recorder', () => {
     for (let i = 0; i < 5; i++) assert.equal(typeof lib.format(i * 86_400_000), 'string');
     assert.equal(records.length, 2);
     assert.equal(recorder.count, 2);
+  });
+
+  it('samples whole call chains, deciding only at the first call', () => {
+    const rolls = [0.1, 0.9, 0.3, 0.7];
+    let asked = 0;
+    const { lib, records } = setup({ sample: 0.5, random: () => rolls[asked++] ?? 0 });
+
+    assert.equal(lib.format(0), '01/01/1970'); // 0.1 < 0.5: recorded
+    assert.equal(lib.format(86_400_000), '02/01/1970'); // 0.9: skipped, still works
+    // 0.3: recorded, and so is the whole chain on its result, without rolling again
+    assert.equal(lib(0).add(1).add(1).format(), '03/01/1970');
+    // 0.7: skipped, and so is everything called on its result
+    assert.equal(lib(0).add(2).format(), '03/01/1970');
+
+    assert.equal(asked, 4, 'calls on results never roll the dice');
+    assert.deepEqual(
+      records.map((r) => (r.target.kind === 'export' ? `export:${r.target.path.join('.') || '()'}` : `result:${r.target.path.join('.')}`)),
+      ['export:format', 'export:()', 'result:add', 'result:add', 'result:format'],
+    );
+    // Every recorded child points at a recorded parent, so the chain replays.
+    const ids = new Set(records.map((r) => r.id));
+    for (const r of records) if (r.target.kind === 'result') assert.ok(ids.has(r.target.parent));
+  });
+
+  it('records everything when sample is 1', () => {
+    const { lib, records } = setup({ sample: 1, random: () => assert.fail('no rolls needed') });
+    lib.format(0);
+    lib(0).format();
+    assert.equal(records.length, 3);
   });
 
   it('marks redacted arguments as inexact', () => {

@@ -14,6 +14,14 @@ export interface RecorderOptions {
   redactor?: Redactor;
   /** Maximum number of records stored by this recorder. */
   maxCalls?: number;
+  /**
+   * Share of top-level calls to record, from 0 (exclusive) to 1 (default: all).
+   * Calls made on the result of a recorded call are always recorded, so every
+   * recorded chain is complete.
+   */
+  sample?: number;
+  /** Random numbers in [0, 1) for sampling (default: Math.random). */
+  random?: () => number;
   /** Returns the application callsite of the current call. */
   callsite?: () => string | undefined;
   now?: () => number;
@@ -53,11 +61,15 @@ export class Recorder {
   private readonly exportProxies = new WeakMap<object, Map<string, object>>();
   private readonly methodProxies = new WeakMap<object, Map<string | symbol, { fn: AnyFunction; proxy: AnyFunction }>>();
   private readonly maxCalls: number;
+  private readonly sample: number;
+  private readonly random: () => number;
   private readonly callsite: () => string | undefined;
   private readonly now: () => number;
 
   constructor(private readonly options: RecorderOptions) {
     this.maxCalls = options.maxCalls ?? 20_000;
+    this.sample = options.sample ?? 1;
+    this.random = options.random ?? Math.random;
     this.callsite = options.callsite ?? (() => captureCallsite({ ignoreDirs: [OWN_DIST] }));
     this.now = options.now ?? Date.now;
   }
@@ -182,6 +194,9 @@ export class Recorder {
         : Reflect.apply(fn, rawThis, rawArgs);
 
     if (this.depth > 0 || this.stored >= this.maxCalls) return call();
+    // Sampling happens at the start of a chain. A call that is not sampled returns
+    // the raw result, so the calls the app makes on it are not recorded either.
+    if (target.kind === 'export' && this.sample < 1 && this.random() >= this.sample) return call();
 
     const id = this.nextId++;
     const encodedArgs = encodeAll(args, this.encodeOptions());

@@ -163,6 +163,9 @@ You get the report shown at the top of this page.
 - **Record more than your tests.** Run the recorder against a staging server or a
   replay of real traffic for a few minutes. Real usage is where tests are
   thinnest.
+- **Sample long runs** with `--sample 5%` to record only a share of call
+  chains, and cap the size with `--max-calls` (default 20000 per package per
+  process). Identical calls from the same line are stored once anyway.
 - **Choose packages** with `--packages dayjs,lodash` (default: all
   `dependencies` in `package.json`).
 - **Commit recordings** (`.shadow/`) if you want CI to use them, or let the

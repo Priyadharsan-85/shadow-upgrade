@@ -84,6 +84,19 @@ export function parsePositiveInt(name: string, value: string | undefined): numbe
   return parsed;
 }
 
+/** `0.05`, `5%` -> 0.05. The rate must be above 0 and at most 1 (100%). */
+export function parseSampleRate(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const text = value.trim();
+  const percent = text.endsWith('%');
+  const parsed = Number(percent ? text.slice(0, -1) : text);
+  const rate = percent ? parsed / 100 : parsed;
+  if (text === '' || text === '%' || !Number.isFinite(rate) || rate <= 0 || rate > 1) {
+    throw new UsageError(`--sample must be a share above 0 and at most 1, e.g. 0.05 or 5% (got "${value}")`);
+  }
+  return rate;
+}
+
 export type Format = 'text' | 'markdown' | 'json';
 
 export function parseFormat(value: string | undefined, fallback: Format): Format {
