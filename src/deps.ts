@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOCKFILES, lookupFor, npmLookup, type LockLookup, type NpmLockfile } from './lockfiles';
 import type { PackageJson } from './pkg';
 
 export interface DependencyChange {
@@ -9,24 +10,22 @@ export interface DependencyChange {
   to: string;
 }
 
-interface Lockfile {
-  packages?: Record<string, { version?: string }>;
-  dependencies?: Record<string, { version?: string }>;
-}
-
 /** `^1.2.3` -> `1.2.3`; ranges that are not a single version are returned unchanged. */
 export function cleanRange(range: string): string {
   const trimmed = range.trim().replace(/^[\^~=v]+/, '');
   return /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(trimmed) ? trimmed : range.trim();
 }
 
-/** Versions of the direct runtime dependencies, preferring the exact version from the lockfile. */
-export function directDependencyVersions(manifest: PackageJson | undefined, lock: Lockfile | undefined): Map<string, string> {
+/**
+ * Versions of the direct runtime dependencies, preferring the exact version from
+ * the lockfile: a parsed package-lock.json, or a lookup from `./lockfiles`.
+ */
+export function directDependencyVersions(manifest: PackageJson | undefined, lock: NpmLockfile | LockLookup | undefined): Map<string, string> {
+  const lookup = typeof lock === 'function' ? lock : lock ? npmLookup(lock) : undefined;
   const result = new Map<string, string>();
   const declared = { ...(manifest?.dependencies ?? {}), ...((manifest?.optionalDependencies as Record<string, string> | undefined) ?? {}) };
   for (const [name, range] of Object.entries(declared)) {
-    const locked = lock?.packages?.[`node_modules/${name}`]?.version ?? lock?.dependencies?.[name]?.version;
-    result.set(name, locked ?? cleanRange(range));
+    result.set(name, lookup?.(name, range) ?? cleanRange(range));
   }
   return result;
 }
@@ -79,8 +78,14 @@ export interface DetectOptions {
 export function detectDependencyChanges(options: DetectOptions): DependencyChange[] {
   const cwd = options.cwd ?? process.cwd();
   const read = (revision: string | undefined, file: string) => (revision ? readAtRevision(revision, file, cwd) : readWorkingTree(file, cwd));
-  const versionsAt = (revision: string | undefined) =>
-    directDependencyVersions(parseJson<PackageJson>(read(revision, 'package.json')), parseJson<Lockfile>(read(revision, 'package-lock.json')));
+  const lockAt = (revision: string | undefined): LockLookup | undefined => {
+    for (const file of LOCKFILES) {
+      const text = read(revision, file);
+      if (text !== undefined) return lookupFor(file, text);
+    }
+    return undefined;
+  };
+  const versionsAt = (revision: string | undefined) => directDependencyVersions(parseJson<PackageJson>(read(revision, 'package.json')), lockAt(revision));
 
   const baseManifest = read(options.base, 'package.json');
   if (baseManifest === undefined) {

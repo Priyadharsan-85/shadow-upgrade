@@ -1,0 +1,4 @@
+{ "name": "lock-probe", "version": "1.0.0", "private": true,
+  "dependencies": { "ms": "2.0.0", "dayjs": "^1.11.0", "@sindresorhus/is": "^4.0.0" },
+  "optionalDependencies": { "escape-string-regexp": "^4.0.0" },
+  "devDependencies": { "camelcase": "^6.0.0" } }

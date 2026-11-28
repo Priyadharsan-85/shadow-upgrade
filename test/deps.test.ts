@@ -77,3 +77,46 @@ describe('detectDependencyChanges', () => {
     assert.throws(() => detectDependencyChanges({ base: 'does-not-exist', cwd: repo }), /fetch-depth/);
   });
 });
+
+describe('detectDependencyChanges with yarn and pnpm', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const yarnLock = (version: string) => `# yarn lockfile v1\n\ndayjs@^1.11.0:\n  version "${version}"\n`;
+  const pnpmLock = (version: string) =>
+    `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      dayjs:\n        specifier: ^1.11.0\n        version: ${version}\n`;
+
+  before(() => {
+    repo = tempDir('git-locks');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    // The range in package.json never changes: only the lockfile is bumped,
+    // as Dependabot does for upgrades inside the declared range.
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'app', dependencies: { dayjs: '^1.11.0' } }));
+    fs.writeFileSync(path.join(repo, 'yarn.lock'), yarnLock('1.11.10'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'yarn base');
+    git('tag', 'yarn-base');
+    fs.writeFileSync(path.join(repo, 'yarn.lock'), yarnLock('1.11.13'));
+    git('commit', '-q', '-am', 'bump dayjs in yarn.lock');
+    git('tag', 'yarn-head');
+
+    git('rm', '-q', 'yarn.lock');
+    fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), pnpmLock('1.11.10'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'pnpm base');
+    git('tag', 'pnpm-base');
+    fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), pnpmLock('1.11.13'));
+  });
+
+  after(() => removeDir(repo));
+
+  it('finds an upgrade that only changed yarn.lock', () => {
+    assert.deepEqual(detectDependencyChanges({ base: 'yarn-base', head: 'yarn-head', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13' }]);
+  });
+
+  it('finds an upgrade that only changed pnpm-lock.yaml', () => {
+    assert.deepEqual(detectDependencyChanges({ base: 'pnpm-base', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13' }]);
+  });
+});

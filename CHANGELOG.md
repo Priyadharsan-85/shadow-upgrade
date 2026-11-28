@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `review` and the GitHub Action read exact versions from `pnpm-lock.yaml`
+  (v5 to v9) and `yarn.lock` (classic and Berry), as well as
+  `npm-shrinkwrap.json`. Before this, yarn and pnpm projects fell back to the
+  ranges in `package.json`, so upgrades that only changed the lockfile were
+  missed. (#8)
+
 ## 0.2.0 (2026-11-28)
 
 - An upgrade that could not be verified (verdict `unknown`, or a `review`
