@@ -33,6 +33,18 @@ the built-in `node:test` runner. Run one file with
 - ESM support through Node's module customization hooks
 - Trying the tool on a real upgrade and opening an issue with what you found
 
+## Releasing (maintainers)
+
+1. Bump `version` in `package.json` and `package-lock.json` (`npm version
+   <x.y.z> --no-git-tag-version`), and give the `Unreleased` section in
+   `CHANGELOG.md` that version and the date. Merge this to `main`.
+2. Create a GitHub release with the tag `v<x.y.z>` on `main`, using the
+   changelog section as the notes.
+3. The [Release workflow](.github/workflows/release.yml) checks that the tag
+   matches `package.json`, runs the tests, publishes to npm with provenance,
+   and moves the `v<major>` tag that Action users follow. Mark the release as a
+   pre-release to publish under the npm `next` tag and leave `v<major>` alone.
+
 ## Commit messages
 
 Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`) with a short

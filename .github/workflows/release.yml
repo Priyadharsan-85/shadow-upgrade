@@ -1,0 +1,73 @@
+name: Release
+
+# Runs when a GitHub release is published (for example v0.2.0):
+#   1. publishes the package to npm with provenance
+#   2. moves the major tag (v0) to the release, for users of the GitHub Action
+#
+# npm authentication, either:
+#   - trusted publishing (recommended, no secret): on npmjs.com, package settings
+#     → Trusted publisher → GitHub Actions, repository Priyadharsan-85/shadow-upgrade,
+#     workflow release.yml. Needs npm 11.5.1 or newer, which Node 24 ships.
+#   - or an npm automation token stored as the NPM_TOKEN repository secret.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  npm:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check that the tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The release tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+
+      - run: npm ci --no-audit --no-fund
+
+      # prepublishOnly cleans, builds and runs the full test suite first.
+      - name: Publish
+        run: |
+          tag=latest
+          if [ "${{ github.event.release.prerelease }}" = "true" ]; then tag=next; fi
+          npm publish --provenance --access public --tag "$tag"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  major-tag:
+    name: Move the major tag
+    needs: npm
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Point v<major> at this release
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -fa "$major" -m "Latest ${major}.x release ($GITHUB_REF_NAME)"
+          git push -f origin "refs/tags/$major"
+          echo "Moved $major to $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"

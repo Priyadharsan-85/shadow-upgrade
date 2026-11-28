@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/Priyadharsan-85/shadow-upgrade/actions/workflows/ci.yml"><img src="https://github.com/Priyadharsan-85/shadow-upgrade/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Priyadharsan-85/shadow-upgrade/releases"><img src="https://img.shields.io/github/v/release/Priyadharsan-85/shadow-upgrade?color=8250df" alt="Latest release"></a>
+  <a href="https://www.npmjs.com/package/shadow-upgrade"><img src="https://img.shields.io/npm/v/shadow-upgrade?color=cb3837&amp;logo=npm" alt="npm version"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&amp;logoColor=white" alt="Node.js 20 or newer">
   <img src="https://img.shields.io/badge/runtime%20dependencies-0-2ea043" alt="Zero runtime dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -110,26 +111,35 @@ be caused by the version change.
 
 ## Quick start
 
-Requires Node.js 20 or newer. Until the first npm release, install from source:
+Requires Node.js 20 or newer.
 
 ```bash
-git clone https://github.com/Priyadharsan-85/shadow-upgrade.git
-cd shadow-upgrade && npm install && npm run build && npm link
+npm install --save-dev shadow-upgrade
 ```
 
 Then, in your project:
 
 ```bash
 # 1. Record while your tests (or dev server, or a script) run
-shadow-upgrade record -- npm test
+npx shadow-upgrade record -- npm test
 
 # 2. See what was recorded
-shadow-upgrade stats
+npx shadow-upgrade stats
 
 # 3. Check an upgrade before merging it
-shadow-upgrade check dayjs --to 1.11.13
-shadow-upgrade check dayjs --to latest --format markdown --output report.md
+npx shadow-upgrade check dayjs --to 1.11.13
+npx shadow-upgrade check dayjs --to latest --format markdown --output report.md
 ```
+
+<details>
+<summary>Install from source instead</summary>
+
+```bash
+git clone https://github.com/Priyadharsan-85/shadow-upgrade.git
+cd shadow-upgrade && npm install && npm run build && npm link
+```
+
+</details>
 
 ## Try it in two minutes
 
@@ -310,7 +320,7 @@ console.log(renderMarkdown(report));
 
 ## Roadmap
 
-- [ ] Publish to npm
+- [x] Publish to npm
 - [ ] ESM support through `module.register` hooks
 - [ ] Recording from production-like traffic with sampling
 - [ ] Optional local-LLM explanations that link a change to the changelog entry
