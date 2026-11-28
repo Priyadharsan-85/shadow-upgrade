@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { commandLine, withRequire } from '../src/cli/commands/record';
+import { main } from '../src/cli/index';
+import { parseFailOn, shouldFail, sourceFromFlags, UsageError, type CliContext } from '../src/cli/context';
+import { fixture, removeDir, repoRoot, tempDir } from './helpers';
+
+const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
+
+const APP = `'use strict';
+const easydate = require('easydate');
+
+function invoiceDate(ms) {
+  return easydate.format(ms);
+}
+
+function trackingDate(ms) {
+  return easydate(ms).add(2).format();
+}
+
+const DEC_5 = Date.UTC(2026, 11, 5);
+for (let i = 0; i < 3; i++) console.log('invoice', invoiceDate(DEC_5 + i * 86400000));
+console.log('tracking', trackingDate(DEC_5));
+console.log('checkout', easydate.format(DEC_5, 'DD/MM/YYYY'));
+`;
+
+function cli(args: string[], cwd: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  delete env.NODE_OPTIONS;
+  return spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf8' });
+}
+
+describe('CLI end to end', () => {
+  let app: string;
+  let cache: string;
+
+  before(() => {
+    app = tempDir('app');
+    cache = tempDir('cli-cache');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'quickcart', private: true, dependencies: { easydate: '^2.0.0' } }));
+    fs.writeFileSync(path.join(app, 'app.js'), APP);
+  });
+
+  after(() => {
+    removeDir(app);
+    removeDir(cache);
+  });
+
+  it('records the app without changing what it does', () => {
+    const result = cli(['record', '--', 'node', 'app.js'], app);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /invoice 05\/12\/2026/);
+    assert.match(result.stdout, /tracking 07\/12\/2026/);
+    assert.match(result.stderr, /easydate@2\.0\.0: 7 calls \(7 replayable\) in 1 session/);
+  });
+
+  it('lists recordings', () => {
+    const result = cli(['stats'], app);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /easydate@2\.0\.0\s+7\s+100%\s+1/);
+  });
+
+  it('finds the silent breaking change and points at the app code', () => {
+    const result = cli(
+      ['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--format', 'markdown', '--output', 'report.md', '--cache-dir', cache, '--fail-on', 'changed'],
+      app,
+    );
+    assert.equal(result.status, 1, `expected exit code 1 for a changed upgrade\n${result.stderr}`);
+    assert.match(result.stdout, /REVIEW/);
+    const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
+    assert.match(report, /`easydate\.format\(\)` · changed/);
+    assert.match(report, /"05\/12\/2026" → "12\/05\/2026"/);
+    assert.match(report, /`app\.js:5` \(3\)/);
+    assert.match(report, /`easydate\(\)\.add\(\)\.format\(\)` · changed/);
+    assert.match(report, /`app\.js:9` \(1\)/);
+    assert.doesNotMatch(report, /app\.js:15/, 'the explicit format call is unaffected');
+  });
+
+  it('passes with the default --fail-on breaking when nothing breaks', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'json'], app);
+    assert.equal(result.status, 0, result.stderr);
+    const json = JSON.parse(result.stdout);
+    assert.equal(json.verdict, 'review');
+    assert.equal(json.totals.changed, 4);
+    assert.equal(json.totals.same, 3);
+  });
+
+  it('cleans recordings', () => {
+    assert.equal(cli(['clean'], app).status, 0);
+    assert.match(cli(['stats'], app).stdout, /No recordings/);
+  });
+
+  it('exits with code 2 and a hint on usage errors', () => {
+    const result = cli(['check'], app);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Which package\?/);
+  });
+});
+
+describe('CLI helpers', () => {
+  const ctx = (): CliContext & { out: string[]; err: string[] } => {
+    const out: string[] = [];
+    const err: string[] = [];
+    return { cwd: process.cwd(), env: {}, color: false, stdout: (t) => out.push(t), stderr: (t) => err.push(t), out, err };
+  };
+
+  it('prints help and version', async () => {
+    const c = ctx();
+    assert.equal(await main(['--help'], c), 0);
+    assert.match(c.out.join(''), /Commands:/);
+    const v = ctx();
+    assert.equal(await main(['--version'], v), 0);
+    assert.match(v.out.join(''), /^\d+\.\d+\.\d+\n$/);
+  });
+
+  it('rejects unknown commands and flags', async () => {
+    const c = ctx();
+    assert.equal(await main(['nope'], c), 2);
+    assert.match(c.err.join(''), /Unknown command "nope"/);
+    const f = ctx();
+    assert.equal(await main(['check', 'x', '--bogus'], f), 2);
+    assert.match(f.err.join(''), /bogus/);
+  });
+
+  it('adds the preload script to NODE_OPTIONS with forward slashes', () => {
+    assert.equal(withRequire(undefined, 'C:\\a b\\register.js'), '--require "C:/a b/register.js"');
+    assert.equal(withRequire('--max-old-space-size=4096', '/x/register.js'), '--max-old-space-size=4096 --require "/x/register.js"');
+  });
+
+  it('builds command lines', () => {
+    assert.equal(commandLine(['npm test']), 'npm test');
+    assert.equal(commandLine(['node', 'app.js']), 'node app.js');
+  });
+
+  it('parses sources and failure levels', () => {
+    assert.deepEqual(sourceFromFlags('to', '3.0.0', undefined, '/'), { kind: 'npm', spec: '3.0.0' });
+    assert.throws(() => sourceFromFlags('to', '3.0.0', 'dir', '/'), UsageError);
+    assert.equal(sourceFromFlags('to', undefined, undefined, '/'), undefined);
+    assert.throws(() => parseFailOn('sometimes'), UsageError);
+    assert.equal(shouldFail('review', 'breaking'), false);
+    assert.equal(shouldFail('review', 'changed'), true);
+    assert.equal(shouldFail('breaking', 'never'), false);
+  });
+});
