@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- An upgrade that could not be verified (verdict `unknown`, or a `review`
+  check that failed to run) now prints a warning, shown as a workflow
+  annotation in GitHub Actions, and fails with `--fail-on changed`. Before
+  this, it passed silently. (#4)
+
 ## 0.1.0 (2026-11-28)
 
 First version.

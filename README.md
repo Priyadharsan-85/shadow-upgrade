@@ -211,7 +211,7 @@ jobs:
 | Input | Default | Description |
 | --- | --- | --- |
 | `record-command` | *(empty)* | Command to record on the base revision. Empty: use committed recordings. |
-| `fail-on` | `breaking` | Fail the job on `breaking`, on any `changed` behaviour, or `never`. |
+| `fail-on` | `breaking` | Fail the job on `breaking`, on any `changed` behaviour, or `never`. `changed` also fails when an upgrade could not be verified. |
 | `recordings-dir` | `.shadow` | Recordings folder, relative to the repository root. |
 | `base-ref` | PR base branch | Revision before the upgrade. |
 | `comment` | `true` | Post or update one pull request comment with the report. |
@@ -277,6 +277,11 @@ easydate(1796083200000).add(2).format()
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
+
+When no recorded call can be compared on both versions (every call is unstable
+or not replayed), the verdict is **unknown**: the upgrade was not verified.
+This prints a warning (a workflow annotation in GitHub Actions) and fails only
+with `--fail-on changed`.
 
 ## Programmatic API
 

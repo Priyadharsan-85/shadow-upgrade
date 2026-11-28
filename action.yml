@@ -21,7 +21,9 @@ inputs:
     required: false
     default: ''
   fail-on:
-    description: Fail the job on "breaking" changes (default), on any "changed" behaviour, or "never".
+    description: >
+      Fail the job on "breaking" changes (default), on any "changed" behaviour, or "never".
+      "changed" also fails when an upgrade could not be verified; the other levels only warn.
     required: false
     default: breaking
   comment:
@@ -120,7 +122,7 @@ runs:
         CODE: ${{ steps.review.outputs.exit-code }}
       run: |
         if [ "$CODE" = "1" ]; then
-          echo "::error::Shadow Upgrade found behaviour changes at or above the fail-on level."
+          echo "::error::Shadow Upgrade reached the fail-on level: behaviour changes, or (with fail-on: changed) an upgrade that could not be verified."
           exit 1
         fi
         if [ "$CODE" != "0" ]; then

@@ -2,7 +2,7 @@ import { analyze, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
 import { COMMENT_MARKER, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
-import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, UsageError, writeFile, type CliContext } from '../context';
+import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
@@ -16,7 +16,8 @@ Options:
       --dir <folder>        Recordings folder (default: .shadow)
       --format <format>     markdown (default), text or json
       --output <file>       Write the report to a file
-      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never"
+      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
+                            "changed" also fails when an upgrade could not be verified
       --timeout <seconds>   Limit per replay process (default: 120)
       --cache-dir <folder>  Where package sandboxes are kept
 `;
@@ -114,6 +115,12 @@ export async function reviewCommand(argv: string[], ctx: CliContext): Promise<nu
   } else {
     ctx.stdout(rendered);
   }
-  const failed = reports.some((report) => shouldFail(report.verdict, failOn));
+  for (const item of checked) {
+    const subject = `${item.change.name} ${item.change.from} → ${item.change.to}`;
+    if (item.error !== undefined) ctx.stderr(unverifiedWarning(subject, `the check failed (${item.error})`, ctx.env));
+    else if (item.report?.verdict === 'unknown') ctx.stderr(unverifiedWarning(subject, unknownReason(item.report), ctx.env));
+  }
+  // A check that failed to run is as unverified as an "unknown" verdict.
+  const failed = checked.some((item) => shouldFail(item.report?.verdict ?? 'unknown', failOn));
   return failed ? 1 : 0;
 }
