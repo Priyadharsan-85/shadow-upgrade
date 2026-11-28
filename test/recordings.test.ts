@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { RecordingStore, versionDir } from '../src/recorder/store';
+import { listRecorded, loadRecordings, parseVersionFolder, recordedVersions } from '../src/recordings';
+import type { CallRecord } from '../src/types';
+
+const record = (session: string, id: number, version = '2.0.0', replayable = true): CallRecord => ({
+  v: 1,
+  id,
+  session,
+  pkg: '@acme/dates',
+  version,
+  target: { kind: 'export', module: '@acme/dates', path: ['format'] },
+  construct: false,
+  async: false,
+  args: [id],
+  outcome: { kind: 'return', value: id },
+  replayable,
+  exact: true,
+  time: 0,
+});
+
+describe('recordings', () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-recordings-'));
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('parses version folder names', () => {
+    assert.deepEqual(parseVersionFolder('@acme+dates@1.2.3'), { pkg: '@acme/dates', version: '1.2.3' });
+    assert.deepEqual(parseVersionFolder('dayjs@1.11.0-beta.1'), { pkg: 'dayjs', version: '1.11.0-beta.1' });
+    assert.equal(parseVersionFolder('no-version'), undefined);
+  });
+
+  it('lists and loads sessions in call order', () => {
+    const a = new RecordingStore(root, 'a');
+    const b = new RecordingStore(root, 'b');
+    // Async calls are written when they settle, so files are not always in id order.
+    a.add(record('a', 2));
+    a.add(record('a', 1, '2.0.0', false));
+    b.add(record('b', 1));
+    a.add(record('a', 1, '1.0.0'));
+    a.flush();
+    b.flush();
+    fs.appendFileSync(path.join(versionDir(root, '@acme/dates', '2.0.0'), 'a.jsonl'), '{"truncated\n');
+
+    assert.deepEqual(
+      listRecorded(root).map(({ pkg, version, sessions, calls, replayable }) => ({ pkg, version, sessions, calls, replayable })),
+      [
+        { pkg: '@acme/dates', version: '1.0.0', sessions: 1, calls: 1, replayable: 1 },
+        { pkg: '@acme/dates', version: '2.0.0', sessions: 2, calls: 3, replayable: 2 },
+      ],
+    );
+    assert.deepEqual(recordedVersions(root, '@acme/dates'), ['1.0.0', '2.0.0']);
+
+    const loaded = loadRecordings(root, '@acme/dates');
+    assert.ok(loaded);
+    assert.equal(loaded.version, '2.0.0', 'defaults to the version with the most calls');
+    assert.deepEqual(
+      loaded.records.map((r) => `${r.session}#${r.id}`),
+      ['a#1', 'a#2', 'b#1'],
+    );
+    assert.equal(loaded.malformed, 1);
+
+    assert.equal(loadRecordings(root, '@acme/dates', '1.0.0')?.records.length, 1);
+    assert.equal(loadRecordings(root, 'missing'), undefined);
+  });
+});
