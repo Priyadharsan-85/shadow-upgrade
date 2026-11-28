@@ -1,0 +1,39 @@
+# Contributing
+
+Thanks for helping. Issues, ideas and pull requests are all welcome.
+
+## Setup
+
+```bash
+git clone https://github.com/Priyadharsan-85/shadow-upgrade.git
+cd shadow-upgrade
+npm install
+npm test
+```
+
+`npm test` compiles `src/` and `test/` with TypeScript and runs every test with
+the built-in `node:test` runner. Run one file with
+`npm run build && npm run build:test && node scripts/run-tests.js analyze`.
+
+## Ground rules
+
+- **No runtime dependencies.** The recorder runs inside other people's apps;
+  every dependency is a risk to them.
+- **The recorder must never break the app.** Anything that can fail while
+  recording is caught and turned into a skipped or lossy record.
+- **Prefer silence to false alarms.** If the tool cannot prove a difference was
+  caused by the version change, it must not report it as a change.
+- **Every behaviour change needs a test.** The fixture libraries in
+  `test/fixtures/` are a good place to add a new kind of silent change.
+
+## Good first contributions
+
+- A fixture pair showing a kind of silent change the tool does not catch yet
+- Better summaries for a specific kind of difference
+- ESM support through Node's module customization hooks
+- Trying the tool on a real upgrade and opening an issue with what you found
+
+## Commit messages
+
+Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`) with a short
+imperative subject.
