@@ -1,0 +1,66 @@
+'use strict';
+// Test fixture: version 2 of a tiny date library. All dates are UTC so tests are deterministic.
+
+const pad = (n) => String(n).padStart(2, '0');
+const DAY = 86400000;
+
+class EasyDate {
+  #ms;
+
+  constructor(input) {
+    this.#ms = input instanceof Date ? input.getTime() : typeof input === 'number' ? input : Date.parse(input);
+  }
+
+  add(amount, unit = 'day') {
+    const factor = unit === 'week' ? 7 * DAY : DAY;
+    return new EasyDate(this.#ms + amount * factor);
+  }
+
+  format(pattern = 'DD/MM/YYYY') {
+    const d = new Date(this.#ms);
+    return pattern
+      .replace('YYYY', String(d.getUTCFullYear()))
+      .replace('MM', pad(d.getUTCMonth() + 1))
+      .replace('DD', pad(d.getUTCDate()));
+  }
+
+  isBefore(other) {
+    return this.#ms < other.valueOf();
+  }
+
+  valueOf() {
+    return this.#ms;
+  }
+}
+
+function easydate(input) {
+  return new EasyDate(input);
+}
+
+easydate.EasyDate = EasyDate;
+easydate.version = '2.0.0';
+
+easydate.format = (input, pattern) => easydate(input).format(pattern);
+
+/** Returns an invalid date for bad input. */
+easydate.parse = (text) => new Date(Date.parse(text));
+
+easydate.daysBetween = (a, b) => Math.round((easydate(b).valueOf() - easydate(a).valueOf()) / DAY);
+
+easydate.info = (input) => {
+  const d = new Date(easydate(input).valueOf());
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, weekend: d.getUTCDay() === 0 || d.getUTCDay() === 6 };
+};
+
+easydate.toUnix = (input) => Math.floor(easydate(input).valueOf() / 1000);
+
+easydate.nextBusinessDay = async (input) => {
+  let date = easydate(input).add(1);
+  while (easydate.info(date.valueOf()).weekend) date = date.add(1);
+  return date.format();
+};
+
+/** Non-deterministic on purpose: used to test instability detection. */
+easydate.randomId = () => Math.random().toString(36).slice(2);
+
+module.exports = easydate;
