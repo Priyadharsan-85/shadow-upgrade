@@ -1,0 +1,11 @@
+{
+  "name": "action-app",
+  "private": true,
+  "description": "App used by CI to test action.yml: upgrades ms 2.0.0 -> 2.1.3, which silently changes behaviour.",
+  "scripts": {
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "ms": "2.0.0"
+  }
+}

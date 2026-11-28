@@ -6,6 +6,7 @@
   check that failed to run) now prints a warning, shown as a workflow
   annotation in GitHub Actions, and fails with `--fail-on changed`. Before
   this, it passed silently. (#4)
+- CI runs the GitHub Action end to end on a real upgrade (`ms` 2.0.0 → 2.1.3). (#6)
 
 ## 0.1.0 (2026-11-28)
 
