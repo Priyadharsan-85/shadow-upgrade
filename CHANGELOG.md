@@ -7,6 +7,9 @@
   annotation in GitHub Actions, and fails with `--fail-on changed`. Before
   this, it passed silently. (#4)
 - CI runs the GitHub Action end to end on a real upgrade (`ms` 2.0.0 → 2.1.3). (#6)
+- Published to npm: `npm install --save-dev shadow-upgrade`. Releases are
+  published by a workflow with npm provenance, and the `v0` tag for Action
+  users moves automatically. (#5)
 
 ## 0.1.0 (2026-11-28)
 
