@@ -1,0 +1,80 @@
+import { analyze } from '../../analyze';
+import { renderJson, renderMarkdown, renderText } from '../../report';
+import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, sourceFromFlags, UsageError, writeFile, type CliContext } from '../context';
+
+export const CHECK_HELP = `Usage: shadow-upgrade check <package> --to <version> [options]
+
+Replays the recorded calls of <package> on the recorded version and on the
+target version, and reports every call that behaves differently.
+
+Options:
+      --to <version>        Target version (anything npm accepts: 3.0.0, ^3, latest)
+      --to-dir <folder>     Target package from a local folder instead
+      --from <version>      Baseline version (default: the recorded version)
+      --from-dir <folder>   Baseline package from a local folder instead
+      --recorded <version>  Which recorded version to use if there are several
+      --dir <folder>        Recordings folder (default: .shadow)
+      --format <format>     text, markdown or json (default: text)
+      --output <file>       Write the report to a file (a text summary is still printed)
+      --calls               Include every call in JSON output
+      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never"
+      --timeout <seconds>   Limit per replay process (default: 120)
+      --cache-dir <folder>  Where package sandboxes are kept
+
+Examples:
+  shadow-upgrade check dayjs --to 2.0.0
+  shadow-upgrade check easydate --to-dir ../easydate --format markdown --output report.md
+`;
+
+export async function checkCommand(argv: string[], ctx: CliContext): Promise<number> {
+  const { values, positionals } = parseFlags(argv, {
+    to: { type: 'string' },
+    'to-dir': { type: 'string' },
+    from: { type: 'string' },
+    'from-dir': { type: 'string' },
+    recorded: { type: 'string' },
+    dir: { type: 'string' },
+    format: { type: 'string' },
+    output: { type: 'string' },
+    calls: { type: 'boolean' },
+    'fail-on': { type: 'string' },
+    timeout: { type: 'string' },
+    'cache-dir': { type: 'string' },
+    help: { type: 'boolean', short: 'h' },
+  });
+  if (values.help) {
+    ctx.stdout(CHECK_HELP);
+    return 0;
+  }
+  const pkg = positionals[0];
+  if (!pkg) throw new UsageError('Which package? e.g.: shadow-upgrade check dayjs --to 2.0.0');
+  if (positionals.length > 1) throw new UsageError(`Unexpected argument "${positionals[1]}"`);
+  const to = sourceFromFlags('to', values.to, values['to-dir'], ctx.cwd);
+  if (!to) throw new UsageError('Which version should I compare against? Pass --to <version> or --to-dir <folder>.');
+  const from = sourceFromFlags('from', values.from, values['from-dir'], ctx.cwd);
+  const format = parseFormat(values.format, 'text');
+  const failOn = parseFailOn(values['fail-on']);
+  const timeout = parsePositiveInt('timeout', values.timeout);
+
+  ctx.stderr(`shadow-upgrade: replaying recorded ${pkg} calls…\n`);
+  const report = await analyze({
+    pkg,
+    dir: recordingsDir(ctx.cwd, values.dir),
+    to,
+    ...(from ? { from } : {}),
+    ...(values.recorded ? { recordedVersion: values.recorded } : {}),
+    ...(values['cache-dir'] ? { install: { cacheDir: recordingsDir(ctx.cwd, values['cache-dir']) } } : {}),
+    ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
+  });
+
+  const text = renderText(report, { color: ctx.color });
+  const rendered = format === 'json' ? renderJson(report, { includeCalls: values.calls }) : format === 'markdown' ? renderMarkdown(report) : renderText(report);
+  if (values.output) {
+    const file = writeFile(ctx.cwd, values.output, rendered);
+    ctx.stdout(text);
+    ctx.stderr(`shadow-upgrade: report written to ${file}\n`);
+  } else {
+    ctx.stdout(format === 'text' ? text : rendered);
+  }
+  return shouldFail(report.verdict, failOn) ? 1 : 0;
+}
