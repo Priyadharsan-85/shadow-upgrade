@@ -1,5 +1,6 @@
 node_modules/
 dist/
+build-test/
 coverage/
 *.log
 .DS_Store
