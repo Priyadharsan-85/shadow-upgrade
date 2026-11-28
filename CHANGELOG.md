@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-28)
 
 - An upgrade that could not be verified (verdict `unknown`, or a `review`
   check that failed to run) now prints a warning, shown as a workflow
