@@ -1,0 +1,119 @@
+import { analyze, type Report } from '../../analyze';
+import { detectDependencyChanges, type DependencyChange } from '../../deps';
+import { listRecorded } from '../../recordings';
+import { COMMENT_MARKER, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
+import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, UsageError, writeFile, type CliContext } from '../context';
+
+export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
+
+Finds the dependencies upgraded since <revision> (from package.json and
+package-lock.json) and checks every one that has recordings. Built for CI
+on Dependabot and Renovate pull requests.
+
+Options:
+      --base <revision>     Revision before the upgrade, e.g. origin/main
+      --head <revision>     Revision after the upgrade (default: working tree)
+      --dir <folder>        Recordings folder (default: .shadow)
+      --format <format>     markdown (default), text or json
+      --output <file>       Write the report to a file
+      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never"
+      --timeout <seconds>   Limit per replay process (default: 120)
+      --cache-dir <folder>  Where package sandboxes are kept
+`;
+
+interface Checked {
+  change: DependencyChange;
+  report?: Report;
+  error?: string;
+}
+
+function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[]): string {
+  const lines = [COMMENT_MARKER, '## Shadow Upgrade', ''];
+  if (checked.length === 0) {
+    lines.push('No upgraded dependency has recordings, so nothing was replayed.', '');
+  }
+  for (const item of checked) {
+    if (item.report) {
+      lines.push(renderMarkdown(item.report).replace(`${COMMENT_MARKER}\n`, '').trimEnd(), '', '---', '');
+    } else {
+      lines.push(`### \`${item.change.name}\` ${item.change.from} → ${item.change.to}`, '', `⚠️ Could not check this upgrade: ${item.error}`, '', '---', '');
+    }
+  }
+  if (unrecorded.length > 0) {
+    lines.push(
+      `<details><summary>${unrecorded.length} upgraded dependenc${unrecorded.length === 1 ? 'y has' : 'ies have'} no recordings</summary>`,
+      '',
+      ...unrecorded.map((change) => `- \`${change.name}\` ${change.from} → ${change.to}`),
+      '',
+      `Record them with \`shadow-upgrade record -- <your test command>\`. See [the docs](${PROJECT_URL}#recording).`,
+      '',
+      '</details>',
+      '',
+    );
+  }
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
+export async function reviewCommand(argv: string[], ctx: CliContext): Promise<number> {
+  const { values } = parseFlags(argv, {
+    base: { type: 'string' },
+    head: { type: 'string' },
+    dir: { type: 'string' },
+    format: { type: 'string' },
+    output: { type: 'string' },
+    'fail-on': { type: 'string' },
+    timeout: { type: 'string' },
+    'cache-dir': { type: 'string' },
+    help: { type: 'boolean', short: 'h' },
+  });
+  if (values.help) {
+    ctx.stdout(REVIEW_HELP);
+    return 0;
+  }
+  if (!values.base) throw new UsageError('Pass the revision before the upgrade, e.g. --base origin/main');
+  const format = parseFormat(values.format, 'markdown');
+  const failOn = parseFailOn(values['fail-on']);
+  const timeout = parsePositiveInt('timeout', values.timeout);
+  const dir = recordingsDir(ctx.cwd, values.dir);
+
+  const changes = detectDependencyChanges({ base: values.base, ...(values.head ? { head: values.head } : {}), cwd: ctx.cwd });
+  const recorded = listRecorded(dir);
+  const recordedNames = new Set(recorded.map((entry) => entry.pkg));
+  const relevant = changes.filter((change) => recordedNames.has(change.name));
+  const unrecorded = changes.filter((change) => !recordedNames.has(change.name));
+  ctx.stderr(`shadow-upgrade: ${changes.length} upgraded dependenc${changes.length === 1 ? 'y' : 'ies'}, ${relevant.length} with recordings\n`);
+
+  const checked: Checked[] = [];
+  for (const change of relevant) {
+    ctx.stderr(`shadow-upgrade: checking ${change.name} ${change.from} → ${change.to}…\n`);
+    const versions = recorded.filter((entry) => entry.pkg === change.name).map((entry) => entry.version);
+    try {
+      const report = await analyze({
+        pkg: change.name,
+        dir,
+        to: { kind: 'npm', spec: change.to },
+        ...(versions.includes(change.from) ? { recordedVersion: change.from } : {}),
+        ...(values['cache-dir'] ? { install: { cacheDir: recordingsDir(ctx.cwd, values['cache-dir']) } } : {}),
+        ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
+      });
+      checked.push({ change, report });
+    } catch (error) {
+      checked.push({ change, error: (error as Error).message.split('\n')[0] ?? String(error) });
+    }
+  }
+
+  const reports = checked.flatMap((item) => (item.report ? [item.report] : []));
+  let rendered: string;
+  if (format === 'markdown') rendered = combineMarkdown(checked, unrecorded);
+  else if (format === 'json') rendered = `${JSON.stringify({ changes, unrecorded, results: checked.map((item) => (item.report ? JSON.parse(renderJson(item.report)) : { ...item.change, error: item.error })) }, null, 2)}\n`;
+  else rendered = reports.map((report) => renderText(report, { color: ctx.color })).join('\n') || 'No upgraded dependency has recordings.\n';
+
+  if (values.output) {
+    const file = writeFile(ctx.cwd, values.output, rendered);
+    ctx.stderr(`shadow-upgrade: report written to ${file}\n`);
+  } else {
+    ctx.stdout(rendered);
+  }
+  const failed = reports.some((report) => shouldFail(report.verdict, failOn));
+  return failed ? 1 : 0;
+}
