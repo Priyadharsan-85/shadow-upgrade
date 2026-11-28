@@ -38,7 +38,7 @@ function renderGroup(group: ChangeGroup, report: Report, options: Required<Markd
   if (group.examples.length > 0) {
     lines.push('', `<details><summary>${group.examples.length === 1 ? 'Example' : 'Examples'}</summary>`, '', '````text');
     for (const example of group.examples) {
-      lines.push(`${callName(group.label)}(${example.args})`);
+      lines.push(example.call ?? `${callName(group.label)}(${example.args})`);
       lines.push(`  ${report.from.version}: ${example.before}`);
       lines.push(`  ${report.to.version}: ${example.after}`);
       if (example.callsite) lines.push(`  at ${example.callsite}`);

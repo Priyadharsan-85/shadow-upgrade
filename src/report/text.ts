@@ -50,7 +50,7 @@ export function renderText(report: Report, options: TextOptions = {}): string {
     for (const site of group.callsites.slice(0, 3)) lines.push(paint('gray', `    at ${site.site}${site.calls > 1 ? ` (${site.calls}×)` : ''}`));
     const example = group.examples[0];
     if (example) {
-      lines.push(paint('gray', `    e.g. ${group.label.replace(/\(\)$/, '')}(${example.args})`));
+      lines.push(paint('gray', `    e.g. ${example.call ?? `${group.label.replace(/\(\)$/, '')}(${example.args})`}`));
       lines.push(paint('gray', `      ${report.from.version} → ${example.before}`));
       lines.push(`      ${report.to.version} → ${example.after}`);
     }
