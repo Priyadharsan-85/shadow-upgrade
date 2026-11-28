@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local recordings (commit them deliberately if you want CI to use them)
+.shadow/
+
+# Editor folders
+.vscode/
+.idea/
