@@ -1,0 +1,86 @@
+# Recording format (v1)
+
+Recordings are plain files so they can be inspected, committed, and produced by
+other tools.
+
+```text
+.shadow/
+  recordings/
+    easydate@2.0.0/
+      12345-mf3k2p-a1b2c3.jsonl       one call record per line
+      12345-mf3k2p-a1b2c3.meta.json   session metadata
+    @scope+pkg@1.0.0/                 scoped names use "+" instead of "/"
+```
+
+## Call record
+
+```json
+{
+  "v": 1,
+  "id": 3,
+  "session": "12345-mf3k2p-a1b2c3",
+  "pkg": "easydate",
+  "version": "2.0.0",
+  "target": { "kind": "result", "parent": 2, "path": ["format"] },
+  "construct": false,
+  "async": false,
+  "args": [],
+  "outcome": { "kind": "return", "value": "07/12/2026" },
+  "replayable": true,
+  "exact": true,
+  "callsite": "src/tracking.js:2",
+  "time": 1796083200000
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Increases in call order within a session |
+| `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
+| `args` | Encoded arguments (see below) |
+| `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
+| `replayable` | `false` when arguments contain functions or promises; `reason` explains |
+| `exact` | `false` when arguments were redacted or truncated |
+| `callsite` | First stack frame in application code, relative to the working folder |
+
+## Encoded values
+
+JSON `null`, booleans, finite numbers and strings are stored as-is. Everything
+else is an object with a `$t` tag:
+
+| Tag | Example |
+| --- | --- |
+| `undefined` | `{ "$t": "undefined" }` |
+| `number` | `{ "$t": "number", "v": "NaN" }` (also `Infinity`, `-Infinity`, `-0`) |
+| `bigint` | `{ "$t": "bigint", "v": "10" }` |
+| `date` | `{ "$t": "date", "v": 0 }` (`null` for an invalid date) |
+| `regexp` | `{ "$t": "regexp", "source": "a+", "flags": "g" }` |
+| `error` | `{ "$t": "error", "name": "TypeError", "message": "...", "code": "E_X" }` |
+| `array` | `{ "$t": "array", "v": [ ... ] }` |
+| `object` | `{ "$t": "object", "v": { ... }, "cls": "Point" }` (`cls` only for class instances) |
+| `map` / `set` | `{ "$t": "map", "v": [[k, v]] }`, `{ "$t": "set", "v": [ ... ] }` |
+| `bytes` | `{ "$t": "bytes", "cls": "Buffer", "v": "<base64>" }` |
+| `live` | `{ "$t": "live", "id": 2 }`: the library object returned by call 2 |
+| `cycle` | `{ "$t": "cycle", "up": 1 }`: reference to an enclosing container |
+| `function`, `promise` | Cannot be rebuilt; the call is not replayable |
+| `redacted`, `accessor`, `truncated` | Data intentionally not stored |
+
+## Session metadata
+
+```json
+{
+  "v": 1,
+  "session": "12345-mf3k2p-a1b2c3",
+  "pkg": "easydate",
+  "version": "2.0.0",
+  "node": "v24.18.0",
+  "platform": "linux",
+  "timeZone": "Asia/Kolkata",
+  "locale": "en-IN",
+  "startedAt": 1796083200000,
+  "redaction": { "enabled": true, "extraKeys": [] }
+}
+```
+
+Replay uses `timeZone` as `TZ` and applies the same redaction to results, so
+recorded and replayed values are comparable.
