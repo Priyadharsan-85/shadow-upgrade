@@ -41,6 +41,8 @@ export interface CallVerdict {
 export interface ChangeExample {
   callsite?: string;
   args: string;
+  /** The full call with arguments, following chains: `easydate(0).add(2).format()`. */
+  call?: string;
   before: string;
   after: string;
 }
@@ -140,6 +142,26 @@ export function makeLabeler(records: readonly CallRecord[]): (record: CallRecord
   return (record) => label(record, 0);
 }
 
+/** The call as code, with arguments at every step of a chain: `easydate(0).add(2).format()`. */
+export function makeCallRenderer(records: readonly CallRecord[], maxLength = 160): (record: CallRecord) => string {
+  const byKey = new Map(records.map((record) => [recordKey(record), record]));
+  const render = (record: CallRecord, depth: number): string => {
+    const args = `(${previewArgs(record.args, 60)})`;
+    if (record.target.kind === 'export') {
+      const base = record.target.path.length > 0 ? `${record.target.module}.${record.target.path.join('.')}` : record.target.module;
+      return `${record.construct ? 'new ' : ''}${base}${args}`;
+    }
+    const parent = byKey.get(recordKey({ session: record.session, id: record.target.parent }));
+    const parentText = parent && depth < 4 ? render(parent, depth + 1) : '…';
+    const member = record.target.path.length > 0 ? `.${record.target.path.join('.')}` : '';
+    return record.construct ? `new (${parentText}${member})${args}` : `${parentText}${member}${args}`;
+  };
+  return (record) => {
+    const text = render(record, 0);
+    return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+  };
+}
+
 /** One sentence describing a difference. */
 export function describeDiff(entry: DiffEntry): string {
   const where = entry.path === '$' ? 'The return value' : entry.path === '$error' ? 'The error' : `\`${entry.path}\``;
@@ -204,7 +226,7 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
 }
 
 /** Groups changed calls by function and by the kind of difference. */
-export function groupChanges(verdicts: readonly CallVerdict[], maxExamples = 3): ChangeGroup[] {
+export function groupChanges(verdicts: readonly CallVerdict[], maxExamples = 3, renderCall?: (record: CallRecord) => string): ChangeGroup[] {
   const groups = new Map<string, { verdicts: CallVerdict[]; severity: Severity }>();
   for (const verdict of verdicts) {
     if (verdict.status !== 'changed' && verdict.status !== 'minor') continue;
@@ -241,6 +263,7 @@ export function groupChanges(verdicts: readonly CallVerdict[], maxExamples = 3):
       examples: members.slice(0, maxExamples).map((member) => ({
         ...(member.record.callsite ? { callsite: member.record.callsite } : {}),
         args: previewArgs(member.record.args, 100),
+        ...(renderCall ? { call: renderCall(member.record) } : {}),
         before: previewOutcome(member.baseline as Outcome, 100),
         after: previewOutcome(member.candidate as Outcome, 100),
       })),
@@ -315,7 +338,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
 
   const label = makeLabeler(loaded.records);
   const verdicts = loaded.records.map((record) => classify(record, replays, label(record), { now, floatTolerance: options.floatTolerance }));
-  const groups = groupChanges(verdicts, options.maxExamples);
+  const groups = groupChanges(verdicts, options.maxExamples, makeCallRenderer(loaded.records));
   const totals = totalsOf(verdicts);
   return {
     pkg: options.pkg,

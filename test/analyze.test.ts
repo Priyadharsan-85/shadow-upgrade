@@ -105,6 +105,8 @@ describe('analyze', () => {
         ['easydate().add().format()', 'changed'],
       ],
     );
+    const chained = report.groups.find((g) => g.label === 'easydate().add().format()');
+    assert.equal(chained?.examples[0]?.call, `easydate(${DEC_5}).add(1).format()`);
     const parse = report.groups.find((g) => g.label === 'easydate.parse()');
     assert.equal(parse?.summary, 'Used to return a value; now throws an error.');
     assert.equal(parse?.examples[0]?.after, 'throws RangeError: Invalid date: not a date');
