@@ -1,0 +1,89 @@
+import type { ChangeGroup, Report, Verdict } from '../analyze';
+import type { Severity } from '../diff/diff';
+
+/** Hidden marker so CI can find and update its previous comment. */
+export const COMMENT_MARKER = '<!-- shadow-upgrade-report -->';
+
+export const PROJECT_URL = 'https://github.com/Priyadharsan-85/shadow-upgrade';
+
+const HEADLINE: Record<Verdict, string> = {
+  breaking: '🔴 **This upgrade changes behaviour your app depends on.**',
+  review: '🟡 **Behaviour changes found. Please review them before merging.**',
+  safe: '🟢 **No behaviour changes found in the calls your app makes.**',
+  unknown: '⚪ **Nothing could be compared.** No recorded call could be replayed on both versions.',
+};
+
+const ICON: Record<Severity, string> = { breaking: '🔴', changed: '🟡', info: '🔵' };
+
+export interface MarkdownOptions {
+  /** Most groups shown in full. */
+  maxGroups?: number;
+  /** Most callsites listed per group. */
+  maxCallsites?: number;
+  /** Heading level of the title (default 3). */
+  headingLevel?: number;
+}
+
+const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
+const plural = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+const callName = (label: string): string => label.replace(/\(\)$/, '');
+
+function renderGroup(group: ChangeGroup, report: Report, options: Required<MarkdownOptions>, index: number): string[] {
+  const h = '#'.repeat(Math.min(options.headingLevel + 1, 6));
+  const lines = [`${h} ${index}. ${ICON[group.severity]} ${code(group.label)} · ${group.severity}`, '', group.summary, ''];
+  lines.push(`- **Calls affected:** ${group.calls.toLocaleString('en-US')}`);
+  const sites = group.callsites.slice(0, options.maxCallsites).map((site) => `${code(site.site)} (${site.calls})`);
+  const hidden = group.callsites.length - options.maxCallsites;
+  lines.push(`- **Where:** ${sites.join(', ')}${hidden > 0 ? `, and ${plural(hidden, 'more place')}` : ''}`);
+  if (group.examples.length > 0) {
+    lines.push('', `<details><summary>${group.examples.length === 1 ? 'Example' : 'Examples'}</summary>`, '', '````text');
+    for (const example of group.examples) {
+      lines.push(`${callName(group.label)}(${example.args})`);
+      lines.push(`  ${report.from.version}: ${example.before}`);
+      lines.push(`  ${report.to.version}: ${example.after}`);
+      if (example.callsite) lines.push(`  at ${example.callsite}`);
+      lines.push('');
+    }
+    lines[lines.length - 1] = '````';
+    lines.push('', '</details>');
+  }
+  lines.push('');
+  return lines;
+}
+
+/** A pull request comment describing the report. */
+export function renderMarkdown(report: Report, options: MarkdownOptions = {}): string {
+  const resolved: Required<MarkdownOptions> = { maxGroups: 20, maxCallsites: 5, headingLevel: 3, ...options };
+  const h = '#'.repeat(resolved.headingLevel);
+  const t = report.totals;
+  const lines: string[] = [
+    COMMENT_MARKER,
+    `${h} Shadow Upgrade: ${code(report.pkg)} ${report.from.version} → ${report.to.version}`,
+    '',
+    HEADLINE[report.verdict],
+    '',
+    '| Calls compared | Same | Changed | Unstable | Not replayed |',
+    '| ---: | ---: | ---: | ---: | ---: |',
+    `| ${t.compared} | ${t.same + t.noise} | ${t.changed + t.minor} | ${t.unstable} | ${t.skipped + t.unreachable} |`,
+    '',
+  ];
+
+  const important = report.groups.filter((group) => group.severity !== 'info');
+  const minor = report.groups.filter((group) => group.severity === 'info');
+  important.slice(0, resolved.maxGroups).forEach((group, i) => lines.push(...renderGroup(group, report, resolved, i + 1)));
+  if (important.length > resolved.maxGroups) {
+    lines.push(`_…and ${plural(important.length - resolved.maxGroups, 'more change')}. Run \`shadow-upgrade check\` locally for the full list._`, '');
+  }
+  if (minor.length > 0) {
+    lines.push(`<details><summary>${plural(minor.length, 'minor difference')} (new properties, internal state)</summary>`, '');
+    for (const group of minor) lines.push(`- ${code(group.label)}: ${group.summary}`);
+    lines.push('', '</details>', '');
+  }
+  if (report.warnings.length > 0) {
+    lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
+  }
+  lines.push(
+    `<sub>Replayed ${plural(t.recorded, 'recorded call')} (recorded on ${report.recordedVersion}) in ${(report.durationMs / 1000).toFixed(1)}s · Unstable calls give different results on every run and are not counted as changes · [shadow-upgrade](${PROJECT_URL})</sub>`,
+  );
+  return `${lines.join('\n')}\n`;
+}
