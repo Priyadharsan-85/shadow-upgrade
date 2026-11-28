@@ -184,7 +184,7 @@ sequenceDiagram
     else
         SU->>SU: use recordings committed in .shadow/
     end
-    SU->>SU: compare package.json and package-lock.json of base and head
+    SU->>SU: compare package.json and the lockfile of base and head
     loop every upgraded dependency with recordings
         SU->>SU: replay old ×2 and new ×1, then compare
     end
@@ -315,8 +315,10 @@ console.log(renderMarkdown(report));
   your database.
 - **Property reads are not recorded**, only calls. A changed constant shows up
   only through the calls that use it.
-- **`review` reads `package-lock.json`** and checks direct `dependencies`. Yarn
-  and pnpm lockfiles fall back to the ranges in `package.json`.
+- **`review` checks direct `dependencies` and `optionalDependencies` of the
+  root package** only. Exact versions come from `package-lock.json`,
+  `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5 to v9) or `yarn.lock` (classic
+  and Berry). Other workspace packages are not checked yet.
 
 ## Roadmap
 

@@ -7,8 +7,8 @@ import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
 Finds the dependencies upgraded since <revision> (from package.json and
-package-lock.json) and checks every one that has recordings. Built for CI
-on Dependabot and Renovate pull requests.
+package-lock.json, pnpm-lock.yaml or yarn.lock) and checks every one that has
+recordings. Built for CI on Dependabot and Renovate pull requests.
 
 Options:
       --base <revision>     Revision before the upgrade, e.g. origin/main
