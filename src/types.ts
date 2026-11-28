@@ -94,4 +94,6 @@ export interface SessionMeta {
   timeZone: string;
   locale: string;
   startedAt: number;
+  /** Redaction settings used while recording; replay applies the same ones to results. */
+  redaction?: { enabled: boolean; extraKeys: string[] };
 }

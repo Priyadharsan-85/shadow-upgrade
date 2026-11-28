@@ -80,6 +80,7 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
         timeZone: process.env.TZ || resolved.timeZone,
         locale: resolved.locale,
         startedAt: Date.now(),
+        redaction: { enabled: config.redact, extraKeys: config.redactKeys },
       };
       store.writeMeta(meta);
       log(`recording ${key}`);
