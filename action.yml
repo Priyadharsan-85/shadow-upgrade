@@ -1,0 +1,129 @@
+name: Shadow Upgrade
+description: Replay recorded dependency calls on the upgraded versions in a pull request and comment with every behaviour change.
+author: G Priyadharsan
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  base-ref:
+    description: Revision before the upgrade. Defaults to the pull request's base branch.
+    required: false
+    default: ''
+  recordings-dir:
+    description: Folder with recordings, relative to the repository root.
+    required: false
+    default: .shadow
+  record-command:
+    description: >
+      Optional command to record on the base revision before checking, e.g. "npm test".
+      Leave empty to use recordings committed to the repository.
+    required: false
+    default: ''
+  fail-on:
+    description: Fail the job on "breaking" changes (default), on any "changed" behaviour, or "never".
+    required: false
+    default: breaking
+  comment:
+    description: Post (or update) a pull request comment with the report.
+    required: false
+    default: 'true'
+  github-token:
+    description: Token used to comment on the pull request.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.review.outputs.report }}
+  exit-code:
+    description: 0 = ok, 1 = the fail-on threshold was reached, 2 = error.
+    value: ${{ steps.review.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build shadow-upgrade
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+
+    - name: Resolve the base revision
+      id: base
+      shell: bash
+      env:
+        INPUT_BASE: ${{ inputs.base-ref }}
+        PR_BASE: ${{ github.base_ref }}
+      run: |
+        base="$INPUT_BASE"
+        if [ -z "$base" ]; then
+          if [ -z "$PR_BASE" ]; then
+            echo "::error::Not a pull request: set the base-ref input."
+            exit 2
+          fi
+          git fetch --no-tags --depth=1 origin "$PR_BASE"
+          base="origin/$PR_BASE"
+        fi
+        echo "ref=$base" >> "$GITHUB_OUTPUT"
+
+    - name: Record on the base revision
+      if: inputs.record-command != ''
+      shell: bash
+      env:
+        BASE: ${{ steps.base.outputs.ref }}
+        RECORD_COMMAND: ${{ inputs.record-command }}
+        RECORDINGS: ${{ inputs.recordings-dir }}
+        CLI: ${{ github.action_path }}/dist/cli/index.js
+      run: |
+        worktree="$RUNNER_TEMP/shadow-upgrade-base"
+        git worktree add --detach "$worktree" "$BASE"
+        cd "$worktree"
+        npm ci --no-audit --no-fund
+        node "$CLI" record --dir "$GITHUB_WORKSPACE/$RECORDINGS" -- "$RECORD_COMMAND" \
+          || echo "::warning::The record command failed; checking with whatever was recorded."
+
+    - name: Check upgraded dependencies
+      id: review
+      shell: bash
+      env:
+        BASE: ${{ steps.base.outputs.ref }}
+        RECORDINGS: ${{ inputs.recordings-dir }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CLI: ${{ github.action_path }}/dist/cli/index.js
+      run: |
+        report="$RUNNER_TEMP/shadow-upgrade-report.md"
+        set +e
+        node "$CLI" review --base "$BASE" --dir "$RECORDINGS" --fail-on "$FAIL_ON" --output "$report"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number && steps.review.outputs.exit-code != '2'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPORT: ${{ steps.review.outputs.report }}
+      run: |
+        gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$REPORT" --edit-last 2>/dev/null \
+          || gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$REPORT"
+
+    - name: Apply the result
+      shell: bash
+      env:
+        CODE: ${{ steps.review.outputs.exit-code }}
+      run: |
+        if [ "$CODE" = "1" ]; then
+          echo "::error::Shadow Upgrade found behaviour changes at or above the fail-on level."
+          exit 1
+        fi
+        if [ "$CODE" != "0" ]; then
+          echo "::error::Shadow Upgrade could not complete. See the log above."
+          exit 2
+        fi
