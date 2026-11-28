@@ -1,0 +1,48 @@
+{
+  "name": "shadow-upgrade",
+  "version": "0.1.0",
+  "description": "Record how your app really uses a dependency, replay those exact calls against the new version, and catch silent breaking changes before you merge the upgrade.",
+  "license": "MIT",
+  "author": "G Priyadharsan",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Priyadharsan-85/shadow-upgrade.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Priyadharsan-85/shadow-upgrade/issues"
+  },
+  "homepage": "https://github.com/Priyadharsan-85/shadow-upgrade#readme",
+  "keywords": [
+    "dependencies",
+    "upgrade",
+    "breaking-changes",
+    "dependabot",
+    "renovate",
+    "regression-testing",
+    "record-replay",
+    "differential-testing",
+    "semver"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "shadow-upgrade": "dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run clean && npm test"
+  }
+}
