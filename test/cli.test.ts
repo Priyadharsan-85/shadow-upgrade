@@ -30,6 +30,7 @@ console.log('checkout', easydate.format(DEC_5, 'DD/MM/YYYY'));
 function cli(args: string[], cwd: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
   delete env.NODE_OPTIONS;
+  delete env.GITHUB_ACTIONS; // same output locally and in CI (no ::warning annotations)
   return spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf8' });
 }
 
