@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { commandLine, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
-import { parseFailOn, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
+import { parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
@@ -145,6 +145,14 @@ describe('CLI helpers', () => {
     assert.equal(shouldFail('review', 'breaking'), false);
     assert.equal(shouldFail('review', 'changed'), true);
     assert.equal(shouldFail('breaking', 'never'), false);
+  });
+
+  it('parses sample rates as fractions or percentages', () => {
+    assert.equal(parseSampleRate(undefined), undefined);
+    assert.equal(parseSampleRate('0.05'), 0.05);
+    assert.equal(parseSampleRate('5%'), 0.05);
+    assert.equal(parseSampleRate('100%'), 1);
+    for (const bad of ['0', '0%', '%', '', '1.5', '150%', 'half']) assert.throws(() => parseSampleRate(bad), UsageError, bad);
   });
 
   it('treats an unverified upgrade as failing only at the strict level', () => {

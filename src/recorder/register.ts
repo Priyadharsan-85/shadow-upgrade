@@ -67,7 +67,7 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
     const key = `${name}@${version}`;
     let recorder = recorders.get(key);
     if (!recorder) {
-      recorder = new Recorder({ pkg: name, version, session, sink: (record) => store.add(record), redactor, maxCalls: config.maxCalls });
+      recorder = new Recorder({ pkg: name, version, session, sink: (record) => store.add(record), redactor, maxCalls: config.maxCalls, sample: config.sample });
       recorders.set(key, recorder);
       const resolved = Intl.DateTimeFormat().resolvedOptions();
       const meta: SessionMeta = {
@@ -81,6 +81,7 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
         locale: resolved.locale,
         startedAt: Date.now(),
         redaction: { enabled: config.redact, extraKeys: config.redactKeys },
+        ...(config.sample < 1 ? { sample: config.sample } : {}),
       };
       store.writeMeta(meta);
       log(`recording ${key}`);

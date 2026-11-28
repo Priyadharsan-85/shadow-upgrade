@@ -84,3 +84,8 @@ else is an object with a `$t` tag:
 
 Replay uses `timeZone` as `TZ` and applies the same redaction to results, so
 recorded and replayed values are comparable.
+
+`sample` (optional) is present when the session was recorded with
+`--sample`: the share of top-level calls that was recorded. Sampling is
+decided at the first call of a chain, so every recorded call on a returned
+object has its parent in the same file.

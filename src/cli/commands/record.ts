@@ -5,7 +5,7 @@ import { readPackageJson } from '../../pkg';
 import { ENV } from '../../recorder/config';
 import { listRecorded } from '../../recordings';
 import { quoteShellArg } from '../../replay/install';
-import { parseFlags, parsePositiveInt, recordingsDir, UsageError, type CliContext } from '../context';
+import { parseFlags, parsePositiveInt, parseSampleRate, recordingsDir, UsageError, type CliContext } from '../context';
 
 export const RECORD_HELP = `Usage: shadow-upgrade record [options] -- <command...>
 
@@ -17,6 +17,8 @@ Options:
                             (default: all "dependencies" in package.json)
       --dir <folder>        Where recordings are stored (default: .shadow)
       --max-calls <n>       Calls stored per package per process (default: 20000)
+      --sample <rate>       Record only this share of call chains, e.g. 0.05 or 5%
+                            (default: all). For long runs against real traffic
       --include-dependencies  Also record calls made by other packages
       --no-redact           Do not redact secrets (not recommended)
       --redact-keys <list>  Extra sensitive key words, e.g. aadhaar,pan
@@ -25,6 +27,7 @@ Options:
 Examples:
   shadow-upgrade record -- npm test
   shadow-upgrade record -p dayjs,lodash -- node server.js
+  shadow-upgrade record --sample 5% -- node server.js
 `;
 
 export function registerScriptPath(): string {
@@ -58,6 +61,7 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
     packages: { type: 'string', short: 'p' },
     dir: { type: 'string' },
     'max-calls': { type: 'string' },
+    sample: { type: 'string' },
     'include-dependencies': { type: 'boolean' },
     'no-redact': { type: 'boolean' },
     'redact-keys': { type: 'string' },
@@ -85,6 +89,8 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
   };
   const maxCalls = parsePositiveInt('max-calls', values['max-calls']);
   if (maxCalls !== undefined) env[ENV.maxCalls] = String(maxCalls);
+  const sample = parseSampleRate(values.sample);
+  if (sample !== undefined) env[ENV.sample] = String(sample);
   if (values['include-dependencies']) env[ENV.includeDependencies] = '1';
   if (values['no-redact']) env[ENV.redact] = 'off';
   if (values['redact-keys']) env[ENV.redactKeys] = values['redact-keys'];

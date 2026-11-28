@@ -96,4 +96,6 @@ export interface SessionMeta {
   startedAt: number;
   /** Redaction settings used while recording; replay applies the same ones to results. */
   redaction?: { enabled: boolean; extraKeys: string[] };
+  /** Share of top-level calls that was recorded, when less than all of them. */
+  sample?: number;
 }
