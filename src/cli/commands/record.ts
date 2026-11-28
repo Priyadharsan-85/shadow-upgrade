@@ -1,0 +1,105 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { displayPath } from '../../callsite';
+import { readPackageJson } from '../../pkg';
+import { ENV } from '../../recorder/config';
+import { listRecorded } from '../../recordings';
+import { quoteShellArg } from '../../replay/install';
+import { parseFlags, parsePositiveInt, recordingsDir, UsageError, type CliContext } from '../context';
+
+export const RECORD_HELP = `Usage: shadow-upgrade record [options] -- <command...>
+
+Runs your command (tests, dev server, a script) and records every call your
+code makes into the selected packages.
+
+Options:
+  -p, --packages <list>     Comma-separated packages to record
+                            (default: all "dependencies" in package.json)
+      --dir <folder>        Where recordings are stored (default: .shadow)
+      --max-calls <n>       Calls stored per package per process (default: 20000)
+      --include-dependencies  Also record calls made by other packages
+      --no-redact           Do not redact secrets (not recommended)
+      --redact-keys <list>  Extra sensitive key words, e.g. aadhaar,pan
+      --debug               Log what the recorder does
+
+Examples:
+  shadow-upgrade record -- npm test
+  shadow-upgrade record -p dayjs,lodash -- node server.js
+`;
+
+export function registerScriptPath(): string {
+  return path.resolve(__dirname, '..', '..', 'recorder', 'register.js');
+}
+
+/** Adds `--require <file>` to NODE_OPTIONS. Forward slashes avoid backslash escaping on Windows. */
+export function withRequire(existing: string | undefined, file: string): string {
+  const flag = `--require "${file.replace(/\\/g, '/')}"`;
+  return existing && existing.trim() !== '' ? `${existing} ${flag}` : flag;
+}
+
+/** One argument containing spaces is treated as a full command line, e.g. "npm test". */
+export function commandLine(command: readonly string[]): string {
+  if (command.length === 1 && /\s/.test(command[0] as string)) return command[0] as string;
+  return command.map((arg) => quoteShellArg(arg)).join(' ');
+}
+
+function run(command: string, cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, { cwd, env, shell: true, stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('close', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+  });
+}
+
+export async function recordCommand(argv: string[], ctx: CliContext): Promise<number> {
+  const split = argv.indexOf('--');
+  const flagArgs = split === -1 ? argv : argv.slice(0, split);
+  const { values, positionals } = parseFlags(flagArgs, {
+    packages: { type: 'string', short: 'p' },
+    dir: { type: 'string' },
+    'max-calls': { type: 'string' },
+    'include-dependencies': { type: 'boolean' },
+    'no-redact': { type: 'boolean' },
+    'redact-keys': { type: 'string' },
+    debug: { type: 'boolean' },
+    help: { type: 'boolean', short: 'h' },
+  });
+  if (values.help) {
+    ctx.stdout(RECORD_HELP);
+    return 0;
+  }
+  const command = split === -1 ? positionals : [...positionals, ...argv.slice(split + 1)];
+  if (command.length === 0) throw new UsageError('Tell me what to run, e.g.: shadow-upgrade record -- npm test');
+
+  const packages = values.packages
+    ? values.packages.split(',').map((name) => name.trim()).filter(Boolean)
+    : Object.keys(readPackageJson(ctx.cwd)?.dependencies ?? {});
+  if (packages.length === 0) throw new UsageError('No packages to record. Pass --packages or add dependencies to package.json.');
+
+  const dir = recordingsDir(ctx.cwd, values.dir);
+  const env: NodeJS.ProcessEnv = {
+    ...ctx.env,
+    [ENV.packages]: packages.join(','),
+    [ENV.dir]: dir,
+    NODE_OPTIONS: withRequire(ctx.env.NODE_OPTIONS, registerScriptPath()),
+  };
+  const maxCalls = parsePositiveInt('max-calls', values['max-calls']);
+  if (maxCalls !== undefined) env[ENV.maxCalls] = String(maxCalls);
+  if (values['include-dependencies']) env[ENV.includeDependencies] = '1';
+  if (values['no-redact']) env[ENV.redact] = 'off';
+  if (values['redact-keys']) env[ENV.redactKeys] = values['redact-keys'];
+  if (values.debug) env[ENV.debug] = '1';
+
+  ctx.stderr(`shadow-upgrade: recording ${packages.join(', ')} into ${displayPath(dir, ctx.cwd)}\n`);
+  const code = await run(commandLine(command), ctx.cwd, env);
+
+  const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg));
+  if (recorded.length === 0) {
+    ctx.stderr('shadow-upgrade: no calls were recorded. Does the command load these packages with require()?\n');
+  } else {
+    for (const entry of recorded) {
+      ctx.stderr(`shadow-upgrade: ${entry.pkg}@${entry.version}: ${entry.calls} calls (${entry.replayable} replayable) in ${entry.sessions} session(s)\n`);
+    }
+  }
+  return code;
+}
