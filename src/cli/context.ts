@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import type { Verdict } from '../analyze';
+import type { Report, Verdict } from '../analyze';
 import type { Source } from '../replay/install';
 
 /** Everything a command needs from the outside world, so commands are easy to test. */
@@ -39,10 +39,31 @@ export function parseFailOn(value: string | undefined): FailOn {
   return failOn;
 }
 
+/**
+ * Whether a verdict reaches the --fail-on level. "changed" is the strict level:
+ * anything not shown to be safe fails it, including an upgrade that could not be
+ * verified at all ("unknown").
+ */
 export function shouldFail(verdict: Verdict, failOn: FailOn): boolean {
   if (failOn === 'never') return false;
-  if (failOn === 'changed') return verdict === 'breaking' || verdict === 'review';
+  if (failOn === 'changed') return verdict !== 'safe';
   return verdict === 'breaking';
+}
+
+/** Why a report has the "unknown" verdict, in words. */
+export function unknownReason(report: Report): string {
+  const t = report.totals;
+  if (t.recorded === 0) return 'there are no recorded calls for this version';
+  return `none of the ${t.recorded} recorded calls could be compared on both versions (${t.unstable} unstable, ${t.skipped + t.unreachable} not replayed)`;
+}
+
+/**
+ * A warning for an upgrade that could not be verified, so it is never mistaken
+ * for a safe one. Inside GitHub Actions it becomes a workflow annotation.
+ */
+export function unverifiedWarning(subject: string, reason: string, env: NodeJS.ProcessEnv): string {
+  const message = `${subject} was not verified: ${reason}. Use --fail-on changed to fail in this case.`;
+  return env.GITHUB_ACTIONS === 'true' ? `::warning title=Shadow Upgrade::${message}\n` : `shadow-upgrade: warning: ${message}\n`;
 }
 
 /** Builds a Source from `--x <npm spec>` / `--x-dir <folder>` flags. */

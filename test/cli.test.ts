@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { commandLine, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
-import { parseFailOn, shouldFail, sourceFromFlags, UsageError, type CliContext } from '../src/cli/context';
+import { parseFailOn, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
@@ -144,5 +144,53 @@ describe('CLI helpers', () => {
     assert.equal(shouldFail('review', 'breaking'), false);
     assert.equal(shouldFail('review', 'changed'), true);
     assert.equal(shouldFail('breaking', 'never'), false);
+  });
+
+  it('treats an unverified upgrade as failing only at the strict level', () => {
+    assert.equal(shouldFail('unknown', 'breaking'), false);
+    assert.equal(shouldFail('unknown', 'changed'), true);
+    assert.equal(shouldFail('unknown', 'never'), false);
+    assert.equal(shouldFail('safe', 'changed'), false);
+  });
+
+  it('warns about unverified upgrades, as an annotation inside GitHub Actions', () => {
+    assert.equal(
+      unverifiedWarning('x 1.0.0 → 2.0.0', 'because', {}),
+      'shadow-upgrade: warning: x 1.0.0 → 2.0.0 was not verified: because. Use --fail-on changed to fail in this case.\n',
+    );
+    assert.match(unverifiedWarning('x', 'because', { GITHUB_ACTIONS: 'true' }), /^::warning title=Shadow Upgrade::x was not verified: because\./);
+  });
+});
+
+describe('CLI on an upgrade that cannot be verified', () => {
+  let app: string;
+  let cache: string;
+  const check = (...extra: string[]) =>
+    cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, ...extra], app);
+
+  before(() => {
+    app = tempDir('app-unknown');
+    cache = tempDir('cli-cache-unknown');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'only-random', private: true, dependencies: { easydate: '^2.0.0' } }));
+    // randomId() gives a different result on every run, so every call is unstable.
+    fs.writeFileSync(path.join(app, 'app.js'), `const easydate = require('easydate');\nfor (let i = 0; i < 3; i++) console.log(easydate.randomId());\n`);
+    assert.equal(cli(['record', '--', 'node', 'app.js'], app).status, 0);
+  });
+
+  after(() => {
+    removeDir(app);
+    removeDir(cache);
+  });
+
+  it('passes by default but says the upgrade was not verified', () => {
+    const result = check();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /UNKNOWN/);
+    assert.match(result.stderr, /warning: easydate 2\.0\.0 → 3\.0\.0 was not verified: none of the 3 recorded calls could be compared on both versions \(3 unstable, 0 not replayed\)/);
+  });
+
+  it('fails with --fail-on changed', () => {
+    assert.equal(check('--fail-on', 'changed').status, 1);
   });
 });

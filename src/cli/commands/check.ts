@@ -1,6 +1,6 @@
 import { analyze } from '../../analyze';
 import { renderJson, renderMarkdown, renderText } from '../../report';
-import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, sourceFromFlags, UsageError, writeFile, type CliContext } from '../context';
+import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, sourceFromFlags, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const CHECK_HELP = `Usage: shadow-upgrade check <package> --to <version> [options]
 
@@ -17,7 +17,8 @@ Options:
       --format <format>     text, markdown or json (default: text)
       --output <file>       Write the report to a file (a text summary is still printed)
       --calls               Include every call in JSON output
-      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never"
+      --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
+                            "changed" also fails when nothing could be verified
       --timeout <seconds>   Limit per replay process (default: 120)
       --cache-dir <folder>  Where package sandboxes are kept
 
@@ -76,5 +77,6 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
   } else {
     ctx.stdout(format === 'text' ? text : rendered);
   }
+  if (report.verdict === 'unknown') ctx.stderr(unverifiedWarning(`${pkg} ${report.from.version} → ${report.to.version}`, unknownReason(report), ctx.env));
   return shouldFail(report.verdict, failOn) ? 1 : 0;
 }
