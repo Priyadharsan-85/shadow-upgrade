@@ -3,6 +3,8 @@
 This document is for contributors and curious users. It follows one call from
 the moment your app makes it to the line in the report.
 
+![Record, replay, compare, report](images/how-it-works.svg)
+
 ## 1. Recording
 
 `shadow-upgrade record -- <command>` starts your command with

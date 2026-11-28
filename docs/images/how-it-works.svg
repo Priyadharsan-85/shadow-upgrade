@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="400" viewBox="0 0 1040 400" role="img" aria-labelledby="title desc">
+  <title id="title">How shadow-upgrade works</title>
+  <desc id="desc">Four stages. Record: a proxy around the required package logs each call, its arguments, result and file:line into .shadow JSONL files. Replay: the calls run in separate sandboxed Node processes, twice on the old version and once on the new one. Compare: if the two old runs disagree the call is unstable and ignored, otherwise old and new results are diffed into same, changed or breaking. Report: text, a Markdown pull request comment, or JSON.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .card { fill: #f6f8fa; stroke: #d0d7de; }
+    .pill { fill: #ffffff; stroke: #d0d7de; }
+    .title { font: 700 15px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .t { font: 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #424a53; }
+    .m { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+    .muted { fill: #6e7781; }
+    .num { fill: #8250df; }
+    .numt { font: 700 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #ffffff; }
+    .arrow { stroke: #8250df; stroke-width: 2; fill: none; }
+    .head { fill: #8250df; }
+    .line { stroke: #8c959f; stroke-width: 1.5; fill: none; }
+    .same { fill: #dafbe1; stroke: #4ac26b; }
+    .changed { fill: #fff8c5; stroke: #d4a72c; }
+    .breaking { fill: #ffebe9; stroke: #ff8182; }
+    .unstable { fill: #eaeef2; stroke: #afb8c1; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .card { fill: #161b22; stroke: #30363d; }
+      .pill { fill: #0d1117; stroke: #30363d; }
+      .title { fill: #e6edf3; }
+      .t { fill: #9198a1; }
+      .m { fill: #e6edf3; }
+      .muted { fill: #7d8590; }
+      .num, .head { fill: #a371f7; }
+      .arrow { stroke: #a371f7; }
+      .line { stroke: #6e7681; }
+      .same { fill: #12261e; stroke: #2ea043; }
+      .changed { fill: #272115; stroke: #bb8009; }
+      .breaking { fill: #2d1517; stroke: #da3633; }
+      .unstable { fill: #21262d; stroke: #484f58; }
+    }
+  </style>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1040" height="400" rx="14"/>
+
+  <!-- 1. RECORD -->
+  <g transform="translate(20 20)">
+    <rect class="card" width="230" height="360" rx="12"/>
+    <circle class="num" cx="28" cy="30" r="13"/><text class="numt" x="28" y="35" text-anchor="middle">1</text>
+    <text class="title" x="50" y="35">Record</text>
+    <text class="t" x="16" y="66">Your app or tests run with the</text>
+    <text class="t" x="16" y="84">recorder preloaded.</text>
+
+    <rect class="pill" x="16" y="102" width="198" height="34" rx="8"/>
+    <text class="m" x="28" y="124">require('easydate')</text>
+    <path class="line" d="M115 136 V156" marker-end="url(#ah)"/>
+    <rect class="pill" x="16" y="160" width="198" height="72" rx="8"/>
+    <text class="t" x="28" y="182"><tspan font-weight="700">transparent proxy</tspan> logs</text>
+    <text class="t" x="28" y="200">arguments, result or error,</text>
+    <text class="t" x="28" y="218">and your <tspan class="m">file:line</tspan></text>
+    <path class="line" d="M115 232 V252" marker-end="url(#ah)"/>
+    <rect class="pill" x="16" y="256" width="198" height="34" rx="8"/>
+    <text class="m" x="28" y="278">.shadow/*.jsonl</text>
+
+    <text class="t muted" x="16" y="320">Secrets are redacted before</text>
+    <text class="t muted" x="16" y="338">anything is written.</text>
+  </g>
+
+  <path class="arrow" d="M254 200 H266" marker-end="url(#ah)"/>
+
+  <!-- 2. REPLAY -->
+  <g transform="translate(272 20)">
+    <rect class="card" width="230" height="360" rx="12"/>
+    <circle class="num" cx="28" cy="30" r="13"/><text class="numt" x="28" y="35" text-anchor="middle">2</text>
+    <text class="title" x="50" y="35">Replay</text>
+    <text class="t" x="16" y="66">The same calls run again in</text>
+    <text class="t" x="16" y="84">isolated Node processes.</text>
+
+    <rect class="pill" x="16" y="102" width="198" height="40" rx="8"/>
+    <text class="m" x="28" y="120">easydate@2.0.0</text>
+    <text class="t muted" x="28" y="135">old · run A</text>
+    <rect class="pill" x="16" y="152" width="198" height="40" rx="8"/>
+    <text class="m" x="28" y="170">easydate@2.0.0</text>
+    <text class="t muted" x="28" y="185">old · run B</text>
+    <rect class="pill" x="16" y="202" width="198" height="40" rx="8"/>
+    <text class="m" x="28" y="220">easydate@3.0.0</text>
+    <text class="t muted" x="28" y="235">new</text>
+
+    <text class="t muted" x="16" y="284">Install scripts off · minimal env</text>
+    <text class="t muted" x="16" y="302">· recorded time zone · hard</text>
+    <text class="t muted" x="16" y="320">timeouts</text>
+  </g>
+
+  <path class="arrow" d="M506 200 H518" marker-end="url(#ah)"/>
+
+  <!-- 3. COMPARE -->
+  <g transform="translate(524 20)">
+    <rect class="card" width="270" height="360" rx="12"/>
+    <circle class="num" cx="28" cy="30" r="13"/><text class="numt" x="28" y="35" text-anchor="middle">3</text>
+    <text class="title" x="50" y="35">Compare</text>
+    <text class="t" x="16" y="66">Only differences caused by the</text>
+    <text class="t" x="16" y="84">version change are reported.</text>
+
+    <rect class="pill" x="70" y="102" width="130" height="34" rx="17"/>
+    <text class="m" x="135" y="124" text-anchor="middle">run A = run B ?</text>
+
+    <path class="line" d="M100 136 V160 H64 V176" marker-end="url(#ah)"/>
+    <text class="t muted" x="70" y="156">no</text>
+    <path class="line" d="M170 136 V160 H206 V176" marker-end="url(#ah)"/>
+    <text class="t muted" x="186" y="156">yes</text>
+
+    <rect class="unstable" x="16" y="180" width="96" height="52" rx="8"/>
+    <text class="t" x="64" y="202" text-anchor="middle" font-weight="700">unstable</text>
+    <text class="t muted" x="64" y="220" text-anchor="middle">ignored</text>
+
+    <rect class="pill" x="140" y="180" width="114" height="52" rx="8"/>
+    <text class="t" x="197" y="202" text-anchor="middle" font-weight="700">diff old vs new</text>
+    <text class="t muted" x="197" y="220" text-anchor="middle">structural</text>
+
+    <path class="line" d="M197 232 V252" marker-end="url(#ah)"/>
+    <rect class="same" x="16" y="256" width="72" height="30" rx="6"/>
+    <text class="t" x="52" y="276" text-anchor="middle">same</text>
+    <rect class="changed" x="96" y="256" width="78" height="30" rx="6"/>
+    <text class="t" x="135" y="276" text-anchor="middle">changed</text>
+    <rect class="breaking" x="182" y="256" width="72" height="30" rx="6"/>
+    <text class="t" x="218" y="276" text-anchor="middle">breaking</text>
+
+    <text class="t muted" x="16" y="320">Grouped by function and kind of</text>
+    <text class="t muted" x="16" y="338">change, with call sites.</text>
+  </g>
+
+  <path class="arrow" d="M798 200 H810" marker-end="url(#ah)"/>
+
+  <!-- 4. REPORT -->
+  <g transform="translate(816 20)">
+    <rect class="card" width="204" height="360" rx="12"/>
+    <circle class="num" cx="28" cy="30" r="13"/><text class="numt" x="28" y="35" text-anchor="middle">4</text>
+    <text class="title" x="50" y="35">Report</text>
+    <text class="t" x="16" y="66">One report, three formats.</text>
+
+    <rect class="pill" x="16" y="102" width="172" height="40" rx="8"/>
+    <text class="t" x="28" y="120" font-weight="700">Terminal</text>
+    <text class="t muted" x="28" y="135">colored text</text>
+    <rect class="pill" x="16" y="152" width="172" height="40" rx="8"/>
+    <text class="t" x="28" y="170" font-weight="700">Pull request</text>
+    <text class="t muted" x="28" y="185">Markdown comment</text>
+    <rect class="pill" x="16" y="202" width="172" height="40" rx="8"/>
+    <text class="t" x="28" y="220" font-weight="700">Tooling</text>
+    <text class="t muted" x="28" y="235">JSON</text>
+
+    <text class="t muted" x="16" y="284">Exit code 1 when the</text>
+    <text class="m muted" x="16" y="302">--fail-on</text>
+    <text class="t muted" x="16" y="320">level is reached.</text>
+  </g>
+</svg>

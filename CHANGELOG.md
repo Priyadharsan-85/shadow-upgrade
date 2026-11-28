@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-28)
 
 First version.
 
@@ -15,3 +15,4 @@ First version.
 - Text, Markdown and JSON reports
 - GitHub Action for Dependabot and Renovate pull requests
 - Programmatic API
+- Runnable demo app in `examples/quickcart`
