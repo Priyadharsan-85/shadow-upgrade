@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { analyze, AnalyzeError, describeDiff, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
+import { RecordingStore } from '../src/recorder/store';
+import { Recorder } from '../src/recorder/wrap';
+import type { CallRecord } from '../src/types';
+import { fixture, removeDir, tempDir } from './helpers';
+
+const DEC_5 = Date.UTC(2026, 11, 5);
+
+/** Simulates an app using easydate 2.0.0 and stores what it did. */
+async function recordApp(dir: string): Promise<void> {
+  const session = 'app-session';
+  const store = new RecordingStore(dir, session);
+  store.writeMeta({ v: 1, session, pkg: 'easydate', version: '2.0.0', node: process.version, platform: process.platform, timeZone: 'UTC', locale: 'en-US', startedAt: 0 });
+  const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session, sink: (record) => store.add(record) });
+  const easydate = recorder.wrapModule(require(fixture('easydate-2')), 'easydate');
+
+  for (let day = 0; day < 3; day++) easydate.format(DEC_5 + day * 86_400_000); // invoice dates
+  easydate(DEC_5).add(1).format(); // tracking page
+  easydate.format(DEC_5, 'DD/MM/YYYY'); // checkout passes the format explicitly
+  easydate.parse('not a date');
+  easydate.info(DEC_5);
+  easydate.toUnix(DEC_5);
+  easydate.daysBetween(DEC_5, DEC_5 + 3 * 86_400_000);
+  await easydate.nextBusinessDay(Date.UTC(2026, 11, 4));
+  easydate.randomId();
+  try {
+    easydate.format((() => DEC_5) as unknown as number);
+  } catch {
+    // a callback argument: recorded but not replayable
+  }
+  store.flush();
+}
+
+describe('analyze', () => {
+  let dir: string;
+  let cache: string;
+  let report: Report & { verdicts: CallVerdict[] };
+
+  before(async () => {
+    dir = tempDir('analyze');
+    cache = tempDir('analyze-cache');
+    await recordApp(dir);
+    report = await analyze({
+      pkg: 'easydate',
+      dir,
+      from: { kind: 'dir', path: fixture('easydate-2') },
+      to: { kind: 'dir', path: fixture('easydate-3') },
+      install: { cacheDir: cache },
+    });
+  });
+
+  after(() => {
+    removeDir(dir);
+    removeDir(cache);
+  });
+
+  const statusOf = (label: string, argsIncludes?: string) =>
+    report.verdicts.filter((v) => v.label === label && (!argsIncludes || JSON.stringify(v.record.args).includes(argsIncludes))).map((v) => v.status);
+
+  it('reports the versions and an overall verdict', () => {
+    assert.equal(report.pkg, 'easydate');
+    assert.equal(report.recordedVersion, '2.0.0');
+    assert.equal(report.from.version, '2.0.0');
+    assert.equal(report.to.version, '3.0.0');
+    assert.equal(report.verdict, 'breaking');
+    assert.deepEqual(report.warnings, []);
+  });
+
+  it('classifies every recorded call', () => {
+    assert.deepEqual(statusOf('easydate.format()', '"DD/MM/YYYY"'), ['same']);
+    assert.deepEqual(statusOf('easydate.daysBetween()'), ['same']);
+    assert.deepEqual(statusOf('easydate.nextBusinessDay()'), ['same']);
+    assert.deepEqual(statusOf('easydate.randomId()'), ['unstable']);
+    assert.deepEqual(statusOf('easydate.parse()'), ['changed']);
+    assert.deepEqual(statusOf('easydate.info()'), ['changed']);
+    assert.deepEqual(statusOf('easydate.toUnix()'), ['changed']);
+    assert.deepEqual(statusOf('easydate().add().format()'), ['changed']);
+    assert.deepEqual(statusOf('easydate().add()'), ['same']);
+    assert.ok(report.verdicts.some((v) => v.status === 'skipped' && /functions/.test(v.reason ?? '')));
+  });
+
+  it('groups identical changes and keeps their callsites', () => {
+    const format = report.groups.find((g) => g.label === 'easydate.format()');
+    assert.ok(format);
+    assert.equal(format.calls, 3);
+    assert.equal(format.severity, 'changed');
+    assert.equal(format.summary, 'The return value changed: "05/12/2026" → "12/05/2026".');
+    assert.equal(format.callsites.length, 1);
+    assert.match(format.callsites[0]?.site ?? '', /analyze\.test\.js:\d+$/);
+    assert.equal(format.examples.length, 3);
+    assert.deepEqual(format.examples[0] && { before: format.examples[0].before, after: format.examples[0].after }, { before: '"05/12/2026"', after: '"12/05/2026"' });
+  });
+
+  it('puts breaking groups first', () => {
+    assert.deepEqual(
+      report.groups.map((g) => [g.label, g.severity]),
+      [
+        ['easydate.info()', 'breaking'],
+        ['easydate.parse()', 'breaking'],
+        // Same severity: the group affecting the most calls comes first.
+        ['easydate.format()', 'changed'],
+        ['easydate.toUnix()', 'changed'],
+        ['easydate().add().format()', 'changed'],
+      ],
+    );
+    const parse = report.groups.find((g) => g.label === 'easydate.parse()');
+    assert.equal(parse?.summary, 'Used to return a value; now throws an error.');
+    assert.equal(parse?.examples[0]?.after, 'throws RangeError: Invalid date: not a date');
+  });
+
+  it('counts totals', () => {
+    const t = report.totals;
+    assert.equal(t.recorded, report.verdicts.length);
+    assert.equal(t.compared, t.same + t.changed + t.minor + t.noise);
+    assert.equal(t.unstable, 1);
+    assert.equal(t.skipped, 1);
+    assert.equal(t.changed, 7);
+  });
+
+  it('fails clearly when nothing was recorded', async () => {
+    await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' } }), AnalyzeError);
+  });
+});
+
+describe('labels and descriptions', () => {
+  const base: Omit<CallRecord, 'id' | 'target'> = {
+    v: 1,
+    session: 's',
+    pkg: 'p',
+    version: '1.0.0',
+    construct: false,
+    async: false,
+    args: [],
+    outcome: { kind: 'return', value: 1 },
+    replayable: true,
+    exact: true,
+    time: 0,
+  };
+
+  it('labels chains, constructors and deep chains', () => {
+    const records: CallRecord[] = [
+      { ...base, id: 1, target: { kind: 'export', module: 'dayjs', path: [] } },
+      { ...base, id: 2, target: { kind: 'result', parent: 1, path: ['add'] } },
+      { ...base, id: 3, target: { kind: 'export', module: 'decimal.js', path: ['Decimal'] }, construct: true },
+      { ...base, id: 4, target: { kind: 'result', parent: 99, path: ['format'] } },
+    ];
+    const label = makeLabeler(records);
+    assert.equal(label(records[0] as CallRecord), 'dayjs()');
+    assert.equal(label(records[1] as CallRecord), 'dayjs().add()');
+    assert.equal(label(records[2] as CallRecord), 'new decimal.js.Decimal()');
+    assert.equal(label(records[3] as CallRecord), '….format()');
+  });
+
+  it('describes each kind of difference', () => {
+    assert.equal(describeDiff({ path: '$.weekend', kind: 'removed', severity: 'breaking', before: true }), '`$.weekend` is no longer present (was true).');
+    assert.equal(describeDiff({ path: '$.quarter', kind: 'added', severity: 'info', after: 4 }), '`$.quarter` is new (4).');
+    assert.equal(describeDiff({ path: '$', kind: 'type', severity: 'breaking', before: 1, after: '1' }), 'The return value changed type: number → string (1 → "1").');
+  });
+});
