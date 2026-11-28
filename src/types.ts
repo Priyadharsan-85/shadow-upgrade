@@ -1,0 +1,97 @@
+/**
+ * A JSON-safe representation of any JavaScript value.
+ *
+ * JSON primitives are stored as-is. Everything else is stored as a tagged
+ * object (`$t`) so it can be compared structurally and, where possible,
+ * reconstructed for replay.
+ */
+export type Encoded = null | boolean | number | string | Tagged;
+
+export type Tagged =
+  | { $t: 'undefined' }
+  | { $t: 'number'; v: 'NaN' | 'Infinity' | '-Infinity' | '-0' }
+  | { $t: 'bigint'; v: string }
+  | { $t: 'symbol'; v: string }
+  | { $t: 'date'; v: number | null }
+  | { $t: 'regexp'; source: string; flags: string }
+  | { $t: 'error'; name: string; message: string; code?: Encoded }
+  | { $t: 'array'; v: Encoded[] }
+  | { $t: 'object'; v: { [key: string]: Encoded }; cls?: string }
+  | { $t: 'map'; v: Array<[Encoded, Encoded]> }
+  | { $t: 'set'; v: Encoded[] }
+  | { $t: 'bytes'; cls: string; v: string }
+  | { $t: 'function'; name: string }
+  | { $t: 'cycle'; up: number }
+  | { $t: 'accessor' }
+  | { $t: 'truncated' }
+  | { $t: 'redacted' }
+  | { $t: 'promise' }
+  /** A reference to a library object returned by an earlier recorded call. */
+  | { $t: 'live'; id: number };
+
+export type TagName = Tagged['$t'];
+
+/** What a call did. */
+export type Outcome =
+  | { kind: 'return'; value: Encoded }
+  | { kind: 'throw'; error: Encoded }
+  /**
+   * The call returned a library object (class instance or function) whose
+   * behaviour is observed through later calls on it. `snapshot` captures its
+   * own enumerable state for informational comparison.
+   */
+  | { kind: 'handle'; cls: string; snapshot?: Encoded }
+  | { kind: 'skipped'; reason: string };
+
+/** Which function was called. */
+export type Target =
+  /** A function reached from the module's exports, e.g. `require('pkg').a.b()`. */
+  | { kind: 'export'; module: string; path: string[] }
+  /** A function reached from a library object returned by an earlier call. */
+  | { kind: 'result'; parent: number; path: string[] };
+
+export interface CallRecord {
+  /** Schema version. */
+  v: 1;
+  /** Call id, unique and increasing within a session. */
+  id: number;
+  /** Recording session (one per recorded process). */
+  session: string;
+  /** Package name, e.g. `dayjs` or `@scope/name`. */
+  pkg: string;
+  /** Installed version of the package when the call was recorded. */
+  version: string;
+  target: Target;
+  construct: boolean;
+  /** True when the call returned a native Promise that was awaited by the recorder. */
+  async: boolean;
+  args: Encoded[];
+  outcome: Outcome;
+  /** False when the arguments cannot be reconstructed (callbacks, promises...). */
+  replayable: boolean;
+  /** Why the call is not replayable. */
+  reason?: string;
+  /**
+   * True when the arguments were reproduced exactly. Redacted or truncated
+   * arguments are still replayed, but the recorded outcome is not used as a
+   * reference.
+   */
+  exact: boolean;
+  /** `relative/file.js:line` of the application code that made the call. */
+  callsite?: string;
+  /** Epoch milliseconds. */
+  time: number;
+}
+
+/** Written once per recording session next to its records. */
+export interface SessionMeta {
+  v: 1;
+  session: string;
+  pkg: string;
+  version: string;
+  node: string;
+  platform: string;
+  timeZone: string;
+  locale: string;
+  startedAt: number;
+}
