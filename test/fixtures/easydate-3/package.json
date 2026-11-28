@@ -1,0 +1,7 @@
+{
+  "name": "easydate",
+  "version": "3.0.0",
+  "description": "Test fixture: a tiny date library (version 3) with silent behaviour changes.",
+  "main": "index.js",
+  "license": "MIT"
+}
