@@ -95,6 +95,22 @@ describe('replay', () => {
     assert.equal(run.outcomes.get(recordKey(orphan))?.kind, 'skipped');
   });
 
+  it('replays property reads, including ones that now fail', async () => {
+    const reads: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'r', sink: (r) => reads.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    assert.equal(easydate.version, '2.0.0');
+    assert.equal(reads.length, 1);
+    const read = reads[0] as CallRecord;
+    const broken: CallRecord = { ...read, id: 2, target: { kind: 'export', module: 'easydate', path: ['gone', 'value'] } };
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: [read, broken] }), replay({ installDir: v3Dir, records: [read, broken] })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(read)), { kind: 'return', value: '2.0.0' });
+    assert.deepEqual(onV3.outcomes.get(recordKey(read)), { kind: 'return', value: '3.0.0' });
+    const failed = onV3.outcomes.get(recordKey(broken));
+    assert.equal(failed?.kind, 'throw', 'reading through a missing object throws, as it would in the app');
+  });
+
   it('runs the worker with a minimal environment', () => {
     const env = workerEnv('Asia/Kolkata', { PATH: '/bin', NODE_OPTIONS: '--require x', AWS_SECRET_ACCESS_KEY: 'x', SHADOW_PACKAGES: 'x' });
     assert.deepEqual(env, { PATH: '/bin', TZ: 'Asia/Kolkata', NODE_ENV: 'production' });

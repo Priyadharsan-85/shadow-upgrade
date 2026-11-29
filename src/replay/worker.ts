@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { handleClass, isHandle } from '../handles';
 import { createRedactor } from '../redact';
-import { decode, encode, type EncodeOptions } from '../serialize';
+import { decode, encode, encodeRead, type EncodeOptions } from '../serialize';
 import type { CallRecord, Outcome } from '../types';
 
 export interface ReplayJob {
@@ -94,8 +94,21 @@ export class ReplaySession {
     return { kind: 'return', value: encode(value, this.encodeOptions).value };
   }
 
+  /** Reads the same property path again, e.g. `lib.defaults.format`. A missing parent throws like in the app. */
+  private replayRead(record: CallRecord): Outcome {
+    if (record.target.kind !== 'export') return { kind: 'skipped', reason: 'only reads from the exports are replayed' };
+    try {
+      let value: unknown = this.loadModule(record.target.module);
+      for (const key of record.target.path) value = (value as Record<string, unknown>)[key];
+      return { kind: 'return', value: encodeRead(value, record.target.path, this.encodeOptions).value };
+    } catch (error) {
+      return { kind: 'throw', error: encode(error, this.encodeOptions).value };
+    }
+  }
+
   async replay(record: CallRecord): Promise<Outcome> {
     if (!record.replayable) return { kind: 'skipped', reason: record.reason ?? 'not replayable' };
+    if (record.read) return this.replayRead(record);
 
     let args: unknown[];
     try {
