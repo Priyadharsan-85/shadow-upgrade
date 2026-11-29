@@ -45,6 +45,10 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
+      # npm validates package.json (including the "bin" file) before prepublishOnly
+      # runs, so dist/ has to exist already.
+      - run: npm run build
+
       # prepublishOnly cleans, builds and runs the full test suite first.
       - name: Publish
         run: |
