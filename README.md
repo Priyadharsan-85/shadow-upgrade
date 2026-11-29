@@ -175,6 +175,29 @@ You get the report shown at the top of this page.
   GitHub Action record on the base branch for you.
 - **Custom sensitive fields:** `--redact-keys aadhaar,pan`.
 
+### Optional: explanations from a model on your machine
+
+Every report already quotes the package's own changelog next to each change.
+If you also want a one-line guess at what it means for your app, add
+`--explain` and run [Ollama](https://ollama.com) locally:
+
+```bash
+ollama pull llama3.2
+npx shadow-upgrade check dayjs --to latest --explain
+npx shadow-upgrade check dayjs --to latest --explain --explain-model qwen2.5
+```
+
+- **Off by default**, and **nothing leaves your machine**: only `localhost` /
+  `127.0.0.1` addresses are accepted (`--explain-url`, or `SHADOW_OLLAMA_URL`).
+  Any other address is refused before anything runs.
+- **What the model sees:** for each important change, its label, the summary,
+  one recorded example (already redacted) and the changelog lines that mention
+  it. Not your source code.
+- **Treat the answer as a guess.** It is shown as "A local model's guess (may
+  be wrong)" and, in pull request comments, only as code. If the model is not
+  running, the report says so and is otherwise unchanged.
+- Not used by the GitHub Action: hosted runners have no local model.
+
 ## GitHub Action for Dependabot and Renovate PRs
 
 ```mermaid
