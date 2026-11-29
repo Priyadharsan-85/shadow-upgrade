@@ -23,6 +23,7 @@ instead of the real exports.
 | `lib.fn(...)` | Recorded as target `{ kind: 'export', module, path: ['fn'] }` |
 | `lib(...)`, `new lib.Class(...)` | Recorded with `path: []` / `construct: true` |
 | `lib.utils.fn(...)` | Plain namespace objects are followed: `path: ['utils', 'fn']` |
+| `lib.VERSION`, `lib.defaults.format` | Reading a non-function value is recorded with `read: true` and the value as its outcome; replay reads the same path |
 | A call returns a class instance or function | The app gets a *handle proxy*; later calls on it are recorded as `{ kind: 'result', parent: <call id>, path: [...] }` |
 | A handle is passed back to the library | Encoded as `{ $t: 'live', id }` so replay can pass the same object |
 | A call returns a native `Promise` | Recorded when it settles, with `async: true` |

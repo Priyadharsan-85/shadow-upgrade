@@ -316,8 +316,9 @@ console.log(renderMarkdown(report));
   for libraries that compute things: dates, formatting, parsing, validation,
   math, URLs, serialization. Do not record packages that send email or write to
   your database.
-- **Property reads are not recorded**, only calls. A changed constant shows up
-  only through the calls that use it.
+- **Only reads from the package's exports are recorded** (`lib.VERSION`,
+  `lib.defaults.format`). Reading a property of an object returned by a call
+  is seen only through the calls made on it.
 - **`review` checks direct `dependencies` and `optionalDependencies` of the
   root package** only. Exact versions come from `package-lock.json`,
   `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5 to v9) or `yarn.lock` (classic
