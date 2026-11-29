@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Calls that take a callback, like `sortBy(list, fn)` or `_.map(list, fn)`,
+  are replayed instead of skipped: the recorder logs what the library asked
+  the callback and what it answered, and replay answers the same way. If the
+  new version asks something new, the call is skipped rather than guessed.
+  (#9)
 - Values the app reads from a package's exports (`lib.VERSION`,
   `lib.defaults.format`) are recorded and compared too, so a changed
   constant is reported even when no call that uses it changed. Secrets read
