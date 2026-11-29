@@ -40,6 +40,9 @@ function easydate(input) {
 easydate.EasyDate = EasyDate;
 easydate.version = '2.0.0';
 
+/** The pattern format() uses when none is given. */
+easydate.DEFAULT_FORMAT = 'DD/MM/YYYY';
+
 easydate.format = (input, pattern) => easydate(input).format(pattern);
 
 /** Returns an invalid date for bad input. */
