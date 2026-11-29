@@ -16,6 +16,27 @@ application code (not another package in `node_modules`) requires a tracked
 package, it receives a proxy created by the [`Recorder`](../src/recorder/wrap.ts)
 instead of the real exports.
 
+### `import`
+
+On Node 22.15+ / 23.5+, `register.ts` also installs synchronous module hooks
+(`module.registerHooks`). When application code imports a tracked package, the
+`resolve` hook loads the package with `require()` (which also loads ES modules,
+so there is still one instance) and points the import at a generated module:
+
+```js
+const recorded = globalThis[Symbol.for('shadow-upgrade.esm')](0);
+const v0 = recorded["default"]; export { v0 as "default" };
+const v1 = recorded["words"];   export { v1 as "words" };
+```
+
+Its exports are the same recording proxies `require()` gets: the default
+export (path `[]`, so `slug('x')` is labelled `tinyslug()`), and each named
+function or namespace. Named constants (`import { VERSION }`) are bound once
+at import time, so there is no later read to record; they are passed through.
+`require()` calls skip these hooks, so nothing is recorded twice. At replay, the
+worker loads the package with `require()` and calls the namespace's default
+export for an empty path.
+
 ### What a proxy does
 
 | Access | Behaviour |
