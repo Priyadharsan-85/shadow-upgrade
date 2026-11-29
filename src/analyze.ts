@@ -59,6 +59,8 @@ export interface ChangeGroup {
   diffs: DiffEntry[];
   /** Lines of the new version's changelog that mention this function or value. */
   related?: RelatedLine[];
+  /** A local model's guess at why it changed (only with --explain). Untrusted text. */
+  explanation?: string;
 }
 
 export interface Totals {
