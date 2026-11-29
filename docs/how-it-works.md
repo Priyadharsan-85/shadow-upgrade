@@ -144,3 +144,18 @@ the shape of the difference, then sorted by severity and number of calls.
 
 The same report renders as colored text, Markdown for pull request comments
 (with a hidden marker so CI can update its own comment), or JSON.
+
+### The package's own changelog
+
+When changes are found, [`changelog.ts`](../src/changelog.ts) looks for a
+changelog in the new version's installed folder (`CHANGELOG`, `CHANGES`,
+`HISTORY`, `RELEASES` or `NEWS`), splits it at version headings, and keeps the
+entries after the old version up to the new one. Each change group gets the
+lines that mention its member as a whole word: `format` for
+`easydate().add().format()`, `DEFAULT_FORMAT` for a read. Nothing is fetched.
+
+The changelog is written by the package's authors, so it is treated as
+untrusted text: control characters and bidirectional overrides are removed when
+it is read, and the Markdown report only ever shows it as code (a code span or a
+fence longer than any backtick run in it), so links, images, HTML and
+`@mentions` in a changelog are not rendered in pull request comments.
