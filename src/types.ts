@@ -62,6 +62,12 @@ export interface CallRecord {
   /** Installed version of the package when the call was recorded. */
   version: string;
   target: Target;
+  /**
+   * True when the app read a value (`lib.VERSION`, `lib.defaults.format`)
+   * instead of calling a function. `args` is empty and `construct` is false;
+   * the outcome is the value that was read. Absent for calls.
+   */
+  read?: true;
   construct: boolean;
   /** True when the call returned a native Promise that was awaited by the recorder. */
   async: boolean;
