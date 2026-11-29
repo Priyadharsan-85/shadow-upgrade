@@ -99,11 +99,14 @@ export function defaultWorkerPath(): string {
 /** Replays records in a fresh Node.js process against the package installed in `installDir`. */
 export function replay(options: ReplayOptions): Promise<ReplayRun> {
   const workerPath = options.workerPath ?? defaultWorkerPath();
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-replay-'));
+  // Real paths only: under the permission model, following a symlink such as
+  // macOS's /var -> /private/var means reading the link, which is not allowed.
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'shadow-replay-'));
+  const installDir = fs.realpathSync.native(options.installDir);
   const jobFile = path.join(tmp, 'job.json');
   const outFile = path.join(tmp, 'out.jsonl');
   const job: ReplayJob = {
-    installDir: options.installDir,
+    installDir,
     records: options.records,
     outFile,
     callTimeoutMs: options.callTimeoutMs ?? 10_000,
@@ -113,12 +116,13 @@ export function replay(options: ReplayOptions): Promise<ReplayRun> {
 
   return new Promise<ReplayRun>((resolve, reject) => {
     const sandbox: SandboxPaths = {
-      reads: [path.resolve(__dirname, '..', '..'), options.installDir, jobFile].flatMap(pathVariants),
+      // The tool's own folder as written too: the worker script is loaded by that path (on Windows, d:\ and D:\ differ).
+      reads: [path.resolve(__dirname, '..', '..'), installDir, jobFile].flatMap(pathVariants),
       writes: pathVariants(outFile),
     };
     const flags = options.sandbox === false ? [] : (sandboxFlags(sandbox) ?? []);
     const child = spawn(process.execPath, [...flags, workerPath, jobFile], {
-      cwd: options.installDir,
+      cwd: installDir,
       env: workerEnv(options.timeZone),
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
