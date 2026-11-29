@@ -1,4 +1,4 @@
-import { analyze, type Report } from '../../analyze';
+import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
 import { COMMENT_MARKER, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
@@ -55,7 +55,12 @@ function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[]): st
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
-export async function reviewCommand(argv: string[], ctx: CliContext): Promise<number> {
+export interface ReviewDependencies {
+  /** Checks one upgrade. Tests replace it so they do not install versions from npm. */
+  analyze: (options: AnalyzeOptions) => Promise<Report>;
+}
+
+export async function reviewCommand(argv: string[], ctx: CliContext, deps: ReviewDependencies = { analyze }): Promise<number> {
   const { values } = parseFlags(argv, {
     base: { type: 'string' },
     head: { type: 'string' },
@@ -89,7 +94,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext): Promise<nu
     ctx.stderr(`shadow-upgrade: checking ${change.name} ${change.from} → ${change.to}…\n`);
     const versions = recorded.filter((entry) => entry.pkg === change.name).map((entry) => entry.version);
     try {
-      const report = await analyze({
+      const report = await deps.analyze({
         pkg: change.name,
         dir,
         to: { kind: 'npm', spec: change.to },
