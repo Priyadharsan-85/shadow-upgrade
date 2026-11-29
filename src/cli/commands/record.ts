@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import Module from 'node:module';
 import path from 'node:path';
 import { displayPath } from '../../callsite';
 import { readPackageJson } from '../../pkg';
@@ -29,6 +30,13 @@ Examples:
   shadow-upgrade record -p dayjs,lodash -- node server.js
   shadow-upgrade record --sample 5% -- node server.js
 `;
+
+/** Why nothing may have been recorded, for this Node version. */
+export function noCallsHint(hasModuleHooks = typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function'): string {
+  return hasModuleHooks
+    ? 'Does the command load these packages with require() or import from your own code?'
+    : `Does the command load these packages with require()? Packages loaded with import are recorded only on Node 22.15 or newer (this is ${process.version}).`;
+}
 
 export function registerScriptPath(): string {
   return path.resolve(__dirname, '..', '..', 'recorder', 'register.js');
@@ -101,7 +109,7 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
 
   const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg));
   if (recorded.length === 0) {
-    ctx.stderr('shadow-upgrade: no calls were recorded. Does the command load these packages with require()?\n');
+    ctx.stderr(`shadow-upgrade: no calls were recorded. ${noCallsHint()}\n`);
   } else {
     for (const entry of recorded) {
       ctx.stderr(`shadow-upgrade: ${entry.pkg}@${entry.version}: ${entry.calls} calls (${entry.replayable} replayable) in ${entry.sessions} session(s)\n`);
