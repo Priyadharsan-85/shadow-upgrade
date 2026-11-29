@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Reports quote the new version's own changelog: each change is shown with
+  the changelog lines that mention it, and the Markdown report includes the
+  entries between the two versions in a collapsed block. Only the installed
+  files are read. Changelog text is shown only as code in pull request
+  comments, and terminal escape codes are stripped. (#13)
+
 ## 0.4.0 (2026-11-29)
 
 - Packages loaded with `import` are recorded too, on Node 22.15+ / 23.5+:
