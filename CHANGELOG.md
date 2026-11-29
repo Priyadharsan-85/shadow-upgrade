@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Values the app reads from a package's exports (`lib.VERSION`,
+  `lib.defaults.format`) are recorded and compared too, so a changed
+  constant is reported even when no call that uses it changed. Secrets read
+  through a sensitive name, like `settings.password`, are redacted. (#10)
 - `record --sample <rate>` (for example `0.05` or `5%`) records only a share
   of call chains, for long runs against real traffic. The decision is made at
   the first call of a chain, so recorded chains are always complete. (#12)
