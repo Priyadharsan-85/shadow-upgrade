@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Packages loaded with `import` are recorded too, on Node 22.15+ / 23.5+:
+  both CommonJS packages imported from ES module code and ESM-only packages,
+  with their default and named function exports. Replaying an ES module
+  package needs Node 22.12+; on older Node such calls are skipped with the
+  reason. (#7)
+
 ## 0.3.0 (2026-11-29)
 
 - Replay runs under Node's permission model on Node 22.13+ / 23.5+: replayed
