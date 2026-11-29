@@ -1,6 +1,7 @@
+import { explainReport } from '../../explain';
 import { analyze } from '../../analyze';
 import { renderJson, renderMarkdown, renderText } from '../../report';
-import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, sourceFromFlags, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
+import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, sourceFromFlags, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const CHECK_HELP = `Usage: shadow-upgrade check <package> --to <version> [options]
 
@@ -23,7 +24,7 @@ Options:
       --cache-dir <folder>  Where package sandboxes are kept
       --no-sandbox          Let replayed code write files and start processes
                             (only for libraries that need it; see SECURITY.md)
-
+${EXPLAIN_HELP}
 Examples:
   shadow-upgrade check dayjs --to 2.0.0
   shadow-upgrade check easydate --to-dir ../easydate --format markdown --output report.md
@@ -44,6 +45,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     timeout: { type: 'string' },
     'cache-dir': { type: 'string' },
     'no-sandbox': { type: 'boolean' },
+    ...EXPLAIN_FLAGS,
     help: { type: 'boolean', short: 'h' },
   });
   if (values.help) {
@@ -59,6 +61,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
   const format = parseFormat(values.format, 'text');
   const failOn = parseFailOn(values['fail-on']);
   const timeout = parsePositiveInt('timeout', values.timeout);
+  const explain = parseExplain(values, ctx.env);
 
   ctx.stderr(`shadow-upgrade: replaying recorded ${pkg} calls…\n`);
   const report = await analyze({
@@ -72,6 +75,10 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
   });
 
+  if (explain) {
+    ctx.stderr('shadow-upgrade: asking the local model to explain the changes…\n');
+    await explainReport(report, explain);
+  }
   const text = renderText(report, { color: ctx.color });
   const rendered = format === 'json' ? renderJson(report, { includeCalls: values.calls }) : format === 'markdown' ? renderMarkdown(report) : renderText(report);
   if (values.output) {

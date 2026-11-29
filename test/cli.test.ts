@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import Module from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { commandLine, noCallsHint, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
-import { parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
+import { parseExplain, parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
+const execFileAsync = promisify(execFile);
 
 const APP = `'use strict';
 const easydate = require('easydate');
@@ -92,6 +96,40 @@ describe('CLI end to end', () => {
     assert.match(text.stdout, /changelog 3\.0\.0: `format\(\)` now defaults to the US order/);
   });
 
+  it('explains changes with a local model when asked to', async () => {
+    const prompts: string[] = [];
+    const server = http.createServer((req, res) => {
+      let data = '';
+      req.on('data', (chunk: Buffer) => (data += chunk.toString()));
+      req.on('end', () => {
+        prompts.push(String((JSON.parse(data) as { prompt?: unknown }).prompt));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ response: 'The 3.0.0 changelog says format() now defaults to MM/DD/YYYY.' }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const port = (server.address() as AddressInfo).port;
+      // Run the CLI asynchronously: a synchronous child would block this test's server.
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        [CLI, 'check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--explain', '--explain-url', `http://127.0.0.1:${port}`],
+        { cwd: app, env: { ...process.env, NO_COLOR: '1', NODE_OPTIONS: '', GITHUB_ACTIONS: '' } },
+      );
+      assert.ok(prompts.length >= 1 && prompts.every((prompt) => prompt.includes('easydate')), 'one prompt per important change');
+      assert.match(stdout, /- \*\*A local model's guess \(may be wrong\):\*\* `The 3\.0\.0 changelog says format\(\) now defaults to MM\/DD\/YYYY\.`/);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('refuses --explain with a remote model before replaying anything', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--explain', '--explain-url', 'https://models.example.com'], app);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /must run on this machine/);
+    assert.doesNotMatch(result.stderr, /replaying/, 'stopped before any work');
+  });
+
   it('passes with the default --fail-on breaking when nothing breaks', () => {
     const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'json'], app);
     assert.equal(result.status, 0, result.stderr);
@@ -161,6 +199,15 @@ describe('CLI helpers', () => {
     assert.equal(shouldFail('review', 'breaking'), false);
     assert.equal(shouldFail('review', 'changed'), true);
     assert.equal(shouldFail('breaking', 'never'), false);
+  });
+
+  it('parses --explain and refuses a model that is not on this machine', () => {
+    assert.equal(parseExplain({}, {}), undefined, 'off by default');
+    assert.deepEqual(parseExplain({ explain: true }, {}), {});
+    assert.deepEqual(parseExplain({ explain: true, 'explain-model': 'qwen2.5' }, { SHADOW_OLLAMA_URL: 'http://localhost:9999' }), { url: 'http://localhost:9999', model: 'qwen2.5' });
+    assert.throws(() => parseExplain({ explain: true, 'explain-url': 'https://api.example.com' }, {}), /must run on this machine/);
+    assert.throws(() => parseExplain({ explain: true }, { SHADOW_OLLAMA_URL: 'http://10.1.2.3:11434' }), UsageError);
+    assert.throws(() => parseExplain({ 'explain-model': 'x' }, {}), /need --explain/);
   });
 
   it('parses sample rates as fractions or percentages', () => {
