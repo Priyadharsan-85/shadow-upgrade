@@ -5,6 +5,7 @@
 //   2. parse() throws a RangeError instead of returning an invalid date.
 //   3. info() no longer returns `weekend` and adds `quarter`.
 //   4. toUnix() returns milliseconds instead of seconds.
+//   5. The DEFAULT_FORMAT constant follows the new default.
 // daysBetween(), add() and isBefore() are unchanged.
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -45,6 +46,9 @@ function easydate(input) {
 
 easydate.EasyDate = EasyDate;
 easydate.version = '3.0.0';
+
+/** The pattern format() uses when none is given. */
+easydate.DEFAULT_FORMAT = 'MM/DD/YYYY';
 
 easydate.format = (input, pattern) => easydate(input).format(pattern);
 

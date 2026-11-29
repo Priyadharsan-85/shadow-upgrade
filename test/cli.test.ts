@@ -171,6 +171,35 @@ describe('CLI helpers', () => {
   });
 });
 
+describe('CLI on a changed constant', () => {
+  let app: string;
+  let cache: string;
+
+  before(() => {
+    app = tempDir('app-constant');
+    cache = tempDir('cli-cache-constant');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'settings-page', private: true, dependencies: { easydate: '^2.0.0' } }));
+    // The app never calls a function that changed: it only shows the library's default format.
+    fs.writeFileSync(path.join(app, 'app.js'), `const easydate = require('easydate');\nconsole.log('Dates are shown as', easydate.DEFAULT_FORMAT);\n`);
+    assert.equal(cli(['record', '--', 'node', 'app.js'], app).status, 0);
+  });
+
+  after(() => {
+    removeDir(app);
+    removeDir(cache);
+  });
+
+  it('reports the changed value and where the app read it', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--output', 'report.md'], app);
+    assert.equal(result.status, 0, result.stderr);
+    const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
+    assert.match(report, /`easydate\.DEFAULT_FORMAT` · changed/);
+    assert.match(report, /The value changed: "DD\/MM\/YYYY" → "MM\/DD\/YYYY"\./);
+    assert.match(report, /`app\.js:2` \(1\)/);
+  });
+});
+
 describe('CLI on an upgrade that cannot be verified', () => {
   let app: string;
   let cache: string;
