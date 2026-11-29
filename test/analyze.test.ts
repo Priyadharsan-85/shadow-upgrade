@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { analyze, AnalyzeError, describeDiff, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
+import { analyze, AnalyzeError, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
 import type { CallRecord } from '../src/types';
@@ -153,6 +153,13 @@ describe('labels and descriptions', () => {
     assert.equal(label(records[1] as CallRecord), 'dayjs().add()');
     assert.equal(label(records[2] as CallRecord), 'new decimal.js.Decimal()');
     assert.equal(label(records[3] as CallRecord), '….format()');
+  });
+
+  it('labels property reads as values, not calls', () => {
+    const read: CallRecord = { ...base, id: 5, read: true, target: { kind: 'export', module: 'easydate', path: ['defaults', 'format'] } };
+    assert.equal(makeLabeler([read])(read), 'easydate.defaults.format');
+    assert.equal(makeCallRenderer([read])(read), 'easydate.defaults.format');
+    assert.equal(describeDiff({ path: '$', kind: 'changed', severity: 'changed', before: 'DD/MM/YYYY', after: 'MM/DD/YYYY' }, 'The value'), 'The value changed: "DD/MM/YYYY" → "MM/DD/YYYY".');
   });
 
   it('describes each kind of difference', () => {
