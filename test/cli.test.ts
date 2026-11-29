@@ -200,6 +200,38 @@ describe('CLI on a changed constant', () => {
   });
 });
 
+describe('CLI on a call that takes a callback', () => {
+  let app: string;
+  let cache: string;
+
+  before(() => {
+    app = tempDir('app-callback');
+    cache = tempDir('cli-cache-callback');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'orders', private: true, dependencies: { easydate: '^2.0.0' } }));
+    const orders = `[{ id: 'b', at: ${Date.UTC(2026, 11, 2)} }, { id: 'a', at: ${Date.UTC(2026, 11, 1)} }]`;
+    fs.writeFileSync(path.join(app, 'app.js'), `const easydate = require('easydate');\nconst oldestFirst = easydate.sortBy(${orders}, (order) => order.at);\nconsole.log(oldestFirst.map((o) => o.id).join(','));\n`);
+    const recorded = cli(['record', '--', 'node', 'app.js'], app);
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.match(recorded.stdout, /^a,b$/m, 'the app behaves the same while recorded');
+  });
+
+  after(() => {
+    removeDir(app);
+    removeDir(cache);
+  });
+
+  it('replays it and reports the new order', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--output', 'report.md'], app);
+    assert.equal(result.status, 0, result.stderr);
+    const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
+    assert.match(report, /`easydate\.sortBy\(\)` · changed/);
+    assert.match(report, /2\.0\.0: \[\{ id: "a".*\n {2}3\.0\.0: \[\{ id: "b"/, 'oldest first before, newest first after');
+    assert.match(report, /`app\.js:2` \(1\)/);
+    assert.match(report, /\| 1 \| 0 \| 1 \| 0 \| 0 \|/, 'compared, not skipped');
+  });
+});
+
 describe('CLI on an upgrade that cannot be verified', () => {
   let app: string;
   let cache: string;
