@@ -142,3 +142,21 @@ describe('changelog in reports', () => {
     assert.equal(parsed.groups[1].related[0].version, '3.0.0');
   });
 });
+
+describe('local model explanations in reports', () => {
+  const guess = 'format() now uses MM/DD/YYYY, see [here](https://example.com) @octocat';
+  const explained: Report = { ...report, groups: report.groups.map((group) => (group.label === 'easydate.format()' ? { ...group, explanation: guess } : group)) };
+
+  it('labels the guess and shows it only as code in Markdown', () => {
+    assert.ok(renderMarkdown(explained).includes(`- **A local model's guess (may be wrong):** \`${guess}\``));
+  });
+
+  it('shows the guess in the terminal', () => {
+    assert.match(renderText(explained), /model's guess: format\(\) now uses MM\/DD\/YYYY/);
+  });
+
+  it('leaves reports without explanations unchanged', () => {
+    assert.doesNotMatch(renderMarkdown(report), /model's guess/);
+    assert.doesNotMatch(renderText(report), /model's guess/);
+  });
+});
