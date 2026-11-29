@@ -34,6 +34,14 @@ const clip = (text: string, max: number): string => (text.length > max ? `${text
  * code, so links, images, HTML and @mentions in it are not rendered. The
  * fence is longer than any run of backticks in the text, so it cannot close early.
  */
+function inlineCode(text: string): string {
+  const flat = text.replace(/\s+/g, ' ');
+  const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((run) => run.length));
+  const ticks = '`'.repeat(longest + 1);
+  // A space on each side keeps a leading or trailing backtick inside the span.
+  return longest > 0 ? `${ticks} ${flat} ${ticks}` : `${ticks}${flat}${ticks}`;
+}
+
 function fenced(text: string): string[] {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(4, longest + 1));
@@ -58,7 +66,7 @@ function renderGroup(group: ChangeGroup, report: Report, options: Required<Markd
   lines.push(`- **Where:** ${sites.join(', ')}${hidden > 0 ? `, and ${plural(hidden, 'more place')}` : ''}`);
   if (group.related && group.related.length > 0) {
     lines.push('- **The changelog says:**');
-    for (const related of group.related) lines.push(`  - ${related.version}: ${code(clip(related.line, 200))}`);
+    for (const related of group.related) lines.push(`  - ${related.version}: ${inlineCode(clip(related.line, 200))}`);
   }
   if (group.examples.length > 0) {
     lines.push('', `<details><summary>${group.examples.length === 1 ? 'Example' : 'Examples'}</summary>`, '', '````text');

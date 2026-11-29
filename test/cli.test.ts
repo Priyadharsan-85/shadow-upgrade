@@ -85,7 +85,7 @@ describe('CLI end to end', () => {
   it("quotes the new version's changelog next to each change", () => {
     const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown'], app);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /- \*\*The changelog says:\*\*\n {2}- 3\.0\.0: `'format\(\)' now defaults to the US order, 'MM\/DD\/YYYY'\./);
+    assert.ok(result.stdout.includes('- **The changelog says:**\n  - 3.0.0: `` `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order. ``'), result.stdout);
     assert.match(result.stdout, /<summary>What CHANGELOG\.md says from 2\.0\.0 to 3\.0\.0<\/summary>/);
     assert.doesNotMatch(result.stdout, /First release/, 'entries up to the old version are left out');
     const text = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache], app);
