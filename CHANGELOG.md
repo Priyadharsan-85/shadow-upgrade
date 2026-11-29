@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Replay runs under Node's permission model on Node 22.13+ / 23.5+: replayed
+  code can read only itself and shadow-upgrade, and cannot write files, start
+  processes or load native addons. Blocked calls count as "not replayed". On
+  older Node the report warns that replay was not confined. `--no-sandbox`
+  turns it off for `check` and `review`. (#11)
 - Calls that take a callback, like `sortBy(list, fn)` or `_.map(list, fn)`,
   are replayed instead of skipped: the recorder logs what the library asked
   the callback and what it answered, and replay answers the same way. If the
