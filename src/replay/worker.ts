@@ -40,14 +40,37 @@ class UnansweredCallback extends Error {
 }
 
 /**
- * A call the permission model stopped (writing a file, starting a process...)
- * says nothing about the version: it would fail the same way on every version.
+ * Errors that say nothing about the version, because they would happen on
+ * every version: the permission model stopped the call (writing a file,
+ * starting a process...), or this Node cannot load the ES module synchronously.
  */
-function blockedBySandbox(error: unknown): Outcome | undefined {
-  const denied = error as { code?: unknown; permission?: unknown } | null;
-  if (denied?.code !== 'ERR_ACCESS_DENIED') return undefined;
-  const what = typeof denied.permission === 'string' ? ` (${denied.permission})` : '';
-  return { kind: 'skipped', reason: `blocked by the replay sandbox${what}` };
+function notComparable(error: unknown): Outcome | undefined {
+  const failure = error as { code?: unknown; permission?: unknown } | null;
+  switch (failure?.code) {
+    case 'ERR_ACCESS_DENIED': {
+      const what = typeof failure.permission === 'string' ? ` (${failure.permission})` : '';
+      return { kind: 'skipped', reason: `blocked by the replay sandbox${what}` };
+    }
+    case 'ERR_REQUIRE_ESM':
+      return { kind: 'skipped', reason: 'the package is an ES module, which needs Node 22.12 or newer to replay' };
+    case 'ERR_REQUIRE_ASYNC_MODULE':
+      return { kind: 'skipped', reason: 'the package uses top-level await, so it cannot be loaded for replay' };
+    default:
+      return undefined;
+  }
+}
+
+const isModuleNamespace = (value: unknown): value is Record<string, unknown> => Object.prototype.toString.call(value) === '[object Module]';
+
+/**
+ * Where a recorded export path starts. For an ES module, an empty path or a
+ * name it does not export means its default export (`slug()`, or a CommonJS
+ * package's members through its default); otherwise the namespace itself.
+ */
+function exportBase(loaded: unknown, keyPath: readonly string[]): unknown {
+  if (!isModuleNamespace(loaded)) return loaded;
+  const first = keyPath[0];
+  return first !== undefined && first in loaded ? loaded : loaded.default;
 }
 
 const UNANSWERED = 'the version under test asked a callback something that was not recorded';
@@ -118,11 +141,11 @@ export class ReplaySession {
   private replayRead(record: CallRecord): Outcome {
     if (record.target.kind !== 'export') return { kind: 'skipped', reason: 'only reads from the exports are replayed' };
     try {
-      let value: unknown = this.loadModule(record.target.module);
+      let value: unknown = exportBase(this.loadModule(record.target.module), record.target.path);
       for (const key of record.target.path) value = (value as Record<string, unknown>)[key];
       return { kind: 'return', value: encodeRead(value, record.target.path, this.encodeOptions).value };
     } catch (error) {
-      return blockedBySandbox(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
+      return notComparable(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
     }
   }
 
@@ -184,7 +207,7 @@ export class ReplaySession {
 
   private async run(record: CallRecord, base: unknown, args: unknown[]): Promise<Outcome> {
     try {
-      if (record.target.kind === 'export') base = this.loadModule(record.target.module);
+      if (record.target.kind === 'export') base = exportBase(this.loadModule(record.target.module), record.target.path);
       const keyPath = record.target.path;
       let holder: unknown = undefined;
       let fn: unknown = base;
@@ -200,7 +223,7 @@ export class ReplaySession {
       if (record.async && result instanceof Promise) result = await withTimeout(result, this.job.callTimeoutMs);
       return this.outcomeOf(record, result);
     } catch (error) {
-      return blockedBySandbox(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
+      return notComparable(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
     }
   }
 }

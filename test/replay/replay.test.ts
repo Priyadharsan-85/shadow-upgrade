@@ -185,6 +185,40 @@ describe('replay', () => {
     assert.equal(fs.existsSync(note), true);
   });
 
+  it('replays default and named exports of an ES module, or skips them where Node cannot load it', async () => {
+    const template = records[0] as CallRecord;
+    const call = (id: number, keyPath: string[], args: CallRecord['args'], read = false): CallRecord => ({
+      ...template,
+      session: 'esm',
+      id,
+      pkg: 'tinyslug',
+      version: '1.0.0',
+      target: { kind: 'export', module: 'tinyslug', path: keyPath },
+      args,
+      ...(read ? { read: true as const } : {}),
+      callbacks: undefined,
+    });
+    const slug = call(1, [], ['Hello World']);
+    const words = call(2, ['words'], ['Hello World']);
+    const separator = call(3, ['SEPARATOR'], [], true);
+    const v1 = (await installPackage('tinyslug', { kind: 'dir', path: fixture('tinyslug-1') }, { cacheDir: cache })).dir;
+    const v2 = (await installPackage('tinyslug', { kind: 'dir', path: fixture('tinyslug-2') }, { cacheDir: cache })).dir;
+    const [one, two] = await Promise.all([replay({ installDir: v1, records: [slug, words, separator] }), replay({ installDir: v2, records: [slug, words, separator] })]);
+
+    const canLoadEsm = (process.features as { require_module?: boolean }).require_module === true;
+    if (!canLoadEsm) {
+      for (const record of [slug, words, separator]) {
+        assert.deepEqual(one.outcomes.get(recordKey(record)), { kind: 'skipped', reason: 'the package is an ES module, which needs Node 22.12 or newer to replay' });
+      }
+      return;
+    }
+    assert.deepEqual(one.outcomes.get(recordKey(slug)), { kind: 'return', value: 'hello-world' }, 'an empty path calls the default export');
+    assert.deepEqual(two.outcomes.get(recordKey(slug)), { kind: 'return', value: 'hello_world' });
+    assert.deepEqual(two.outcomes.get(recordKey(words)), { kind: 'return', value: { $t: 'array', v: ['hello', 'world'] } });
+    assert.deepEqual(one.outcomes.get(recordKey(separator)), { kind: 'return', value: '-' });
+    assert.deepEqual(two.outcomes.get(recordKey(separator)), { kind: 'return', value: '_' });
+  });
+
   it('confines the worker only where Node has the stable permission model', () => {
     const paths = { reads: ['/tool', '/sandbox', '/tmp/job.json'], writes: ['/tmp/out.jsonl'] };
     const flags = ['--permission', '--allow-fs-read=/tool', '--allow-fs-read=/sandbox', '--allow-fs-read=/tmp/job.json', '--allow-fs-write=/tmp/out.jsonl'];

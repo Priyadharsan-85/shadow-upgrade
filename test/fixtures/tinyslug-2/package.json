@@ -1,0 +1,8 @@
+{
+  "name": "tinyslug",
+  "version": "2.0.0",
+  "description": "Test fixture: an ESM-only slug library (version 2).",
+  "type": "module",
+  "exports": "./index.js",
+  "license": "MIT"
+}
