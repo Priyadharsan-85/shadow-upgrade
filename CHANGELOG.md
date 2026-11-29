@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-11-29)
 
 - Replay runs under Node's permission model on Node 22.13+ / 23.5+: replayed
   code can read only itself and shadow-upgrade, and cannot write files, start
