@@ -30,7 +30,7 @@ the built-in `node:test` runner. Run one file with
 
 - A fixture pair showing a kind of silent change the tool does not catch yet
 - Better summaries for a specific kind of difference
-- ESM support through Node's module customization hooks
+- Recording ES modules on Node versions without `module.registerHooks`
 - Trying the tool on a real upgrade and opening an issue with what you found
 
 ## Releasing (maintainers)
