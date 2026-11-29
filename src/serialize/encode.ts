@@ -269,3 +269,15 @@ export function encodeAll(values: readonly unknown[], options: EncodeOptions = {
   const encoded = values.map((value) => encoder.encode(value, 0));
   return { values: encoded, flags: encoder.flags };
 }
+
+/**
+ * Encodes a value read from a property path, e.g. `lib.settings.password`.
+ * The value has no object key of its own, so the path is checked instead:
+ * a sensitive name anywhere on it redacts the whole value.
+ */
+export function encodeRead(value: unknown, keyPath: readonly string[], options: EncodeOptions = {}): EncodeResult {
+  if (options.redactor && keyPath.some((key) => options.redactor?.key(key))) {
+    return { value: { $t: 'redacted' }, flags: { opaque: false, redacted: true, lossy: false } };
+  }
+  return encode(value, options);
+}

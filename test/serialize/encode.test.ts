@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { encode, encodeAll } from '../../src/serialize';
+import { createRedactor } from '../../src/redact';
+import { encode, encodeAll, encodeRead } from '../../src/serialize';
 
 describe('encode', () => {
   it('keeps JSON primitives as-is', () => {
@@ -124,5 +125,22 @@ describe('encode', () => {
     const result = encodeAll(['a', () => 1]);
     assert.deepEqual(result.values, ['a', { $t: 'function', name: '' }]);
     assert.equal(result.flags.opaque, true);
+  });
+});
+
+describe('encodeRead', () => {
+  const redactor = createRedactor();
+
+  it('redacts a value read through a sensitive name anywhere on the path', () => {
+    for (const keyPath of [['password'], ['settings', 'password'], ['apiKey', 'value']]) {
+      const result = encodeRead('hunter2', keyPath, { redactor });
+      assert.deepEqual(result.value, { $t: 'redacted' }, keyPath.join('.'));
+      assert.equal(result.flags.redacted, true);
+    }
+  });
+
+  it('encodes other reads like any value', () => {
+    assert.deepEqual(encodeRead('DD/MM/YYYY', ['defaults', 'format'], { redactor }).value, 'DD/MM/YYYY');
+    assert.deepEqual(encodeRead('hunter2', ['settings', 'password']).value, 'hunter2', 'no redactor, no redaction');
   });
 });
