@@ -8,6 +8,8 @@ export class DecodeError extends Error {
 export interface DecodeOptions {
   /** Resolves a `live` reference to the object produced by an earlier call. */
   live?: (id: number) => unknown;
+  /** Builds the stand-in for a recorded callback argument. */
+  callback?: (id: number) => unknown;
   /** Value used in place of redacted data. */
   redactedValue?: unknown;
 }
@@ -132,7 +134,8 @@ class Decoder {
       case 'promise':
         throw new DecodeError('Cannot reconstruct a promise');
       case 'callback':
-        throw new DecodeError(`No recorded answers for callback #${value.id}`);
+        if (!this.options.callback) throw new DecodeError(`No recorded answers for callback #${value.id}`);
+        return this.options.callback(value.id);
       default: {
         const unknownTag: never = value;
         throw new DecodeError(`Unknown encoded tag: ${JSON.stringify(unknownTag)}`);

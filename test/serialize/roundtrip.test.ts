@@ -89,6 +89,20 @@ describe('decode', () => {
     assert.throws(() => decode({ $t: 'function', name: 'cb' }), DecodeError);
     assert.throws(() => decode({ $t: 'promise' }), DecodeError);
     assert.throws(() => decode({ $t: 'live', id: 1 }), DecodeError);
+    assert.throws(() => decode({ $t: 'callback', id: 0 }), DecodeError, 'no stand-in without a resolver');
+  });
+
+  it('encodes recorded callbacks as references and decodes them to stand-ins', () => {
+    const byIndex = (a: number) => a;
+    const compare = (a: number, b: number) => a - b;
+    const other = () => 0;
+    const callbacks = new Map<object, number>([[byIndex, 0], [compare, 1]]);
+    const encoded = encode([byIndex, { nested: compare }, other], { callbackRef: (fn) => callbacks.get(fn) });
+    assert.deepEqual(encoded.value, { $t: 'array', v: [{ $t: 'callback', id: 0 }, { $t: 'object', v: { nested: { $t: 'callback', id: 1 } } }, { $t: 'function', name: 'other' }] });
+    assert.equal(encoded.flags.opaque, true, 'only the unknown function is opaque');
+
+    const stand = () => 'stand-in';
+    assert.equal(decode({ $t: 'callback', id: 1 }, { callback: (id) => (id === 1 ? stand : undefined) }), stand);
   });
 
   it('replaces redacted values with a placeholder', () => {
