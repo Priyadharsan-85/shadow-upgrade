@@ -27,6 +27,27 @@ export interface MarkdownOptions {
 const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
 const plural = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 const callName = (label: string): string => label.replace(/\(\)$/, '');
+const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/**
+ * Changelog text comes from the package's authors. It is only ever shown as
+ * code, so links, images, HTML and @mentions in it are not rendered. The
+ * fence is longer than any run of backticks in the text, so it cannot close early.
+ */
+function fenced(text: string): string[] {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(4, longest + 1));
+  return [`${fence}text`, text, fence];
+}
+
+function renderChangelog(report: Report): string[] {
+  const changelog = report.changelog;
+  if (!changelog) return [];
+  const text = changelog.entries.map((entry) => `${entry.version}\n${entry.text}`).join('\n\n');
+  const lines = text.split('\n');
+  const shown = clip(lines.slice(0, 80).join('\n'), 6000) + (lines.length > 80 ? '\n…' : '');
+  return [`<details><summary>What ${changelog.file} says from ${report.from.version} to ${report.to.version}</summary>`, '', ...fenced(shown), '', '</details>', ''];
+}
 
 function renderGroup(group: ChangeGroup, report: Report, options: Required<MarkdownOptions>, index: number): string[] {
   const h = '#'.repeat(Math.min(options.headingLevel + 1, 6));
@@ -35,6 +56,10 @@ function renderGroup(group: ChangeGroup, report: Report, options: Required<Markd
   const sites = group.callsites.slice(0, options.maxCallsites).map((site) => `${code(site.site)} (${site.calls})`);
   const hidden = group.callsites.length - options.maxCallsites;
   lines.push(`- **Where:** ${sites.join(', ')}${hidden > 0 ? `, and ${plural(hidden, 'more place')}` : ''}`);
+  if (group.related && group.related.length > 0) {
+    lines.push('- **The changelog says:**');
+    for (const related of group.related) lines.push(`  - ${related.version}: ${code(clip(related.line, 200))}`);
+  }
   if (group.examples.length > 0) {
     lines.push('', `<details><summary>${group.examples.length === 1 ? 'Example' : 'Examples'}</summary>`, '', '````text');
     for (const example of group.examples) {
@@ -79,6 +104,7 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
     for (const group of minor) lines.push(`- ${code(group.label)}: ${group.summary}`);
     lines.push('', '</details>', '');
   }
+  lines.push(...renderChangelog(report));
   if (report.warnings.length > 0) {
     lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
   }
