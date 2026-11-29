@@ -3,7 +3,7 @@ import { partitionNoise } from './diff/noise';
 import { preview, previewArgs, previewOutcome } from './preview';
 import { loadRecordings } from './recordings';
 import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
-import { recordKey, replay } from './replay/runner';
+import { recordKey, replay, sandboxSupported } from './replay/runner';
 import type { CallRecord, Outcome } from './types';
 
 /** A problem the user can fix (missing recordings, bad arguments...). */
@@ -299,6 +299,9 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
     throw new AnalyzeError(`No recordings found for "${options.pkg}" in ${options.dir}. Record some first: shadow-upgrade record -- <your command>`);
   }
   const warnings: string[] = [];
+  if (options.sandbox !== false && !sandboxSupported()) {
+    warnings.push(`Replay ran without the sandbox: Node ${process.versions.node} has no stable permission model. Use Node 22.13 or newer to confine replayed code.`);
+  }
   if (loaded.malformed > 0) warnings.push(`${loaded.malformed} recording line(s) could not be read and were ignored.`);
 
   const fromSource: Source = options.from ?? { kind: 'npm', spec: loaded.version };
