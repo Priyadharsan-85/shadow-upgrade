@@ -314,10 +314,12 @@ console.log(renderMarkdown(report));
   version calls a callback with inputs that were never recorded, the call is
   counted as "not replayed". Promise arguments, functions nested inside
   other arguments (`{ transform: fn }`) and async callbacks are not replayed.
-- **Side effects are not sandboxed beyond a separate process.** Replay works best
-  for libraries that compute things: dates, formatting, parsing, validation,
-  math, URLs, serialization. Do not record packages that send email or write to
-  your database.
+- **Replay is sandboxed with Node's permission model** on Node 22.13+: replayed
+  code cannot write files, start processes or load native addons, and such calls
+  count as "not replayed". Network access is not restricted, so replay works
+  best for libraries that compute things: dates, formatting, parsing,
+  validation, math, URLs, serialization. Do not record packages that send email
+  or write to your database. See [SECURITY.md](SECURITY.md).
 - **Only reads from the package's exports are recorded** (`lib.VERSION`,
   `lib.defaults.format`). Reading a property of an object returned by a call
   is seen only through the calls made on it.
