@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { analyze, AnalyzeError, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
+import { sandboxSupported } from '../src/replay/runner';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
 import type { CallRecord } from '../src/types';
@@ -65,7 +66,9 @@ describe('analyze', () => {
     assert.equal(report.from.version, '2.0.0');
     assert.equal(report.to.version, '3.0.0');
     assert.equal(report.verdict, 'breaking');
-    assert.deepEqual(report.warnings, []);
+    // Old Node versions replay without the sandbox and say so.
+    assert.deepEqual(report.warnings.filter((w) => !w.startsWith('Replay ran without the sandbox')), []);
+    assert.equal(report.warnings.length, sandboxSupported() ? 0 : 1);
   });
 
   it('classifies every recorded call', () => {
