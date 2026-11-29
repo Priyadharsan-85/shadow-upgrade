@@ -111,6 +111,51 @@ describe('replay', () => {
     assert.equal(failed?.kind, 'throw', 'reading through a missing object throws, as it would in the app');
   });
 
+  it('answers callbacks with what the app answered when recorded', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'cb', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    const orders = [
+      { id: 'b', at: Date.UTC(2026, 11, 2) },
+      { id: 'a', at: Date.UTC(2026, 11, 1) },
+      { id: 'c', at: Date.UTC(2026, 11, 3) },
+    ];
+    const ids = (value: unknown) => ((value as { v: { $t: 'object'; v: { id: string } }[] }).v ?? []).map((order) => order.v.id);
+    // The callback is the app's own code; replay must not need it.
+    assert.deepEqual(easydate.sortBy(orders, (order: { at: number }) => order.at).map((o: { id: string }) => o.id), ['a', 'b', 'c']);
+    const sort = calls[0] as CallRecord;
+    assert.equal(sort.replayable, true);
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: [sort] }), replay({ installDir: v3Dir, records: [sort] })]);
+    const v2 = onV2.outcomes.get(recordKey(sort));
+    const v3 = onV3.outcomes.get(recordKey(sort));
+    assert.equal(v2?.kind, 'return');
+    assert.equal(v3?.kind, 'return');
+    assert.deepEqual(ids(v2?.kind === 'return' ? v2.value : null), ['a', 'b', 'c'], 'same version, same answers, same order');
+    assert.deepEqual(ids(v3?.kind === 'return' ? v3.value : null), ['c', 'b', 'a'], 'the new version sorts newest first');
+  });
+
+  it('skips a call when the library asks a callback something new, and rethrows recorded errors', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'cb2', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    easydate.sortBy([{ at: 2 }, { at: 1 }], (order: { at: number }) => order.at);
+    assert.throws(() =>
+      easydate.sortBy([{ at: 2 }, { at: 1 }], () => {
+        throw new RangeError('no dates today');
+      }),
+    );
+    const [answered, thrown] = calls as [CallRecord, CallRecord];
+    // Forget one recorded answer, as if the new version asked about an item the old one never did.
+    const forgetful: CallRecord = { ...answered, id: 99, callbacks: [{ calls: (answered.callbacks?.[0]?.calls ?? []).slice(1) }] };
+
+    const run = await replay({ installDir: v2Dir, records: [forgetful, thrown] });
+    assert.deepEqual(run.outcomes.get(recordKey(forgetful)), { kind: 'skipped', reason: 'the version under test asked a callback something that was not recorded' });
+    const rethrown = run.outcomes.get(recordKey(thrown));
+    assert.equal(rethrown?.kind, 'throw');
+    assert.match(JSON.stringify(rethrown), /no dates today/);
+  });
+
   it('runs the worker with a minimal environment', () => {
     const env = workerEnv('Asia/Kolkata', { PATH: '/bin', NODE_OPTIONS: '--require x', AWS_SECRET_ACCESS_KEY: 'x', SHADOW_PACKAGES: 'x' });
     assert.deepEqual(env, { PATH: '/bin', TZ: 'Asia/Kolkata', NODE_ENV: 'production' });

@@ -12,8 +12,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { handleClass, isHandle } from '../handles';
 import { createRedactor } from '../redact';
-import { decode, encode, encodeRead, type EncodeOptions } from '../serialize';
-import type { CallRecord, Outcome } from '../types';
+import { CALLBACK_ARG_LIMITS, decode, encode, encodeRead, type EncodeOptions } from '../serialize';
+import type { CallRecord, Encoded, Outcome } from '../types';
 
 export interface ReplayJob {
   installDir: string;
@@ -33,6 +33,13 @@ export const recordKey = (record: Pick<CallRecord, 'session' | 'id'>): string =>
 const SNAPSHOT_LIMITS: EncodeOptions = { maxDepth: 4, maxItems: 50, maxString: 2000 };
 
 class MissingLiveObject extends Error {}
+
+/** Thrown into the library when it asks a callback something that was never recorded. */
+class UnansweredCallback extends Error {
+  override name = 'UnansweredCallback';
+}
+
+const UNANSWERED = 'the version under test asked a callback something that was not recorded';
 
 type AnyFunction = (...args: unknown[]) => unknown;
 
@@ -58,6 +65,8 @@ export class ReplaySession {
   private readonly liveIds = new WeakMap<object, number>();
   private readonly requireFromSandbox: NodeJS.Require;
   private readonly encodeOptions: EncodeOptions;
+  /** Set when a callback stand-in could not answer during the current call. */
+  private unanswered = false;
 
   constructor(private readonly job: Pick<ReplayJob, 'installDir' | 'callTimeoutMs' | 'redaction'>) {
     this.requireFromSandbox = createRequire(path.join(job.installDir, 'package.json'));
@@ -106,21 +115,44 @@ export class ReplaySession {
     }
   }
 
+  /**
+   * The function passed in place of a callback: it answers each question the
+   * library asks with the answer recorded for the same arguments, in order,
+   * and repeats an answer when asked the same thing again.
+   */
+  private callbackStandIn(record: CallRecord, id: number, live: (id: number) => unknown): (...args: unknown[]) => unknown {
+    const log = record.callbacks?.[id];
+    if (!log) throw new Error(`callback #${id} has no recorded answers`);
+    const keys = log.calls.map((call) => JSON.stringify(call.args));
+    const used = new Set<number>();
+    const keyOf = (args: unknown[]): string => JSON.stringify(args.map((arg): Encoded => encode(arg, { ...this.encodeOptions, ...CALLBACK_ARG_LIMITS }).value));
+    return (...args: unknown[]) => {
+      const key = keyOf(args);
+      let index = keys.findIndex((candidate, i) => !used.has(i) && candidate === key);
+      if (index < 0) index = keys.indexOf(key);
+      const call = log.calls[index];
+      if (!call) {
+        this.unanswered = true;
+        throw new UnansweredCallback(UNANSWERED);
+      }
+      used.add(index);
+      if (call.outcome.kind === 'throw') throw decode(call.outcome.error, { live });
+      return decode(call.outcome.value, { live });
+    };
+  }
+
   async replay(record: CallRecord): Promise<Outcome> {
     if (!record.replayable) return { kind: 'skipped', reason: record.reason ?? 'not replayable' };
     if (record.read) return this.replayRead(record);
 
+    const live = (id: number) => {
+      const key = recordKey({ session: record.session, id });
+      if (!this.live.has(key)) throw new MissingLiveObject(key);
+      return this.live.get(key);
+    };
     let args: unknown[];
     try {
-      args = record.args.map((arg) =>
-        decode(arg, {
-          live: (id) => {
-            const key = recordKey({ session: record.session, id });
-            if (!this.live.has(key)) throw new MissingLiveObject(key);
-            return this.live.get(key);
-          },
-        }),
-      );
+      args = record.args.map((arg) => decode(arg, { live, callback: (id) => this.callbackStandIn(record, id, live) }));
     } catch (error) {
       const reason = error instanceof MissingLiveObject ? 'depends on a library object that was not produced' : `arguments cannot be rebuilt: ${(error as Error).message}`;
       return { kind: 'skipped', reason };
@@ -133,6 +165,13 @@ export class ReplaySession {
       base = this.live.get(parentKey);
     }
 
+    this.unanswered = false;
+    const outcome = await this.run(record, base, args);
+    // The library may have caught the error: whatever it did next is not comparable.
+    return this.unanswered ? { kind: 'skipped', reason: UNANSWERED } : outcome;
+  }
+
+  private async run(record: CallRecord, base: unknown, args: unknown[]): Promise<Outcome> {
     try {
       if (record.target.kind === 'export') base = this.loadModule(record.target.module);
       const keyPath = record.target.path;

@@ -63,6 +63,9 @@ easydate.nextBusinessDay = async (input) => {
   return date.format();
 };
 
+/** Sorts items by the date the callback picks for each one, oldest first. */
+easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(a)).valueOf() - easydate(getDate(b)).valueOf());
+
 /** Non-deterministic on purpose: used to test instability detection. */
 easydate.randomId = () => Math.random().toString(36).slice(2);
 

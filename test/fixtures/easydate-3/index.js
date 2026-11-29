@@ -6,6 +6,7 @@
 //   3. info() no longer returns `weekend` and adds `quarter`.
 //   4. toUnix() returns milliseconds instead of seconds.
 //   5. The DEFAULT_FORMAT constant follows the new default.
+//   6. sortBy() sorts newest first.
 // daysBetween(), add() and isBefore() are unchanged.
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -73,6 +74,8 @@ easydate.nextBusinessDay = async (input) => {
   while (isWeekend(date.valueOf())) date = date.add(1);
   return date.format('DD/MM/YYYY');
 };
+
+easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(b)).valueOf() - easydate(getDate(a)).valueOf());
 
 easydate.randomId = () => Math.random().toString(36).slice(2);
 
