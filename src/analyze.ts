@@ -129,7 +129,7 @@ export function makeLabeler(records: readonly CallRecord[]): (record: CallRecord
     let text: string;
     if (record.target.kind === 'export') {
       const base = record.target.path.length > 0 ? `${record.target.module}.${record.target.path.join('.')}` : record.target.module;
-      text = record.construct ? `new ${base}()` : `${base}()`;
+      text = record.read ? base : record.construct ? `new ${base}()` : `${base}()`;
     } else {
       const parent = byKey.get(recordKey({ session: record.session, id: record.target.parent }));
       const parentLabel = parent && depth < 4 ? label(parent, depth + 1) : '…';
@@ -146,7 +146,7 @@ export function makeLabeler(records: readonly CallRecord[]): (record: CallRecord
 export function makeCallRenderer(records: readonly CallRecord[], maxLength = 160): (record: CallRecord) => string {
   const byKey = new Map(records.map((record) => [recordKey(record), record]));
   const render = (record: CallRecord, depth: number): string => {
-    const args = `(${previewArgs(record.args, 60)})`;
+    const args = record.read ? '' : `(${previewArgs(record.args, 60)})`;
     if (record.target.kind === 'export') {
       const base = record.target.path.length > 0 ? `${record.target.module}.${record.target.path.join('.')}` : record.target.module;
       return `${record.construct ? 'new ' : ''}${base}${args}`;
@@ -162,9 +162,9 @@ export function makeCallRenderer(records: readonly CallRecord[], maxLength = 160
   };
 }
 
-/** One sentence describing a difference. */
-export function describeDiff(entry: DiffEntry): string {
-  const where = entry.path === '$' ? 'The return value' : entry.path === '$error' ? 'The error' : `\`${entry.path}\``;
+/** One sentence describing a difference. `subject` names the whole result: a return value, or a value that was read. */
+export function describeDiff(entry: DiffEntry, subject = 'The return value'): string {
+  const where = entry.path === '$' ? subject : entry.path === '$error' ? 'The error' : `\`${entry.path}\``;
   switch (entry.kind) {
     case 'outcome':
       return `Used to ${OUTCOME_PAST[entry.before as Outcome['kind']] ?? entry.before}; now ${OUTCOME_PRESENT[entry.after as Outcome['kind']] ?? entry.after}.`;
@@ -247,7 +247,7 @@ export function groupChanges(verdicts: readonly CallVerdict[], maxExamples = 3, 
     const ordered = [...first.diffs].sort((x, y) => compareSeverity(y.severity, x.severity));
     const top = ordered[0] as DiffEntry;
     const extra = first.diffs.length - 1;
-    const summary = `${describeDiff(top)}${extra > 0 ? ` (+${extra} more difference${extra === 1 ? '' : 's'})` : ''}`;
+    const summary = `${describeDiff(top, first.record.read ? 'The value' : undefined)}${extra > 0 ? ` (+${extra} more difference${extra === 1 ? '' : 's'})` : ''}`;
 
     const sites = new Map<string, number>();
     for (const member of members) {
