@@ -84,6 +84,15 @@ describe('analyze', () => {
     assert.ok(report.verdicts.some((v) => v.status === 'skipped' && /functions/.test(v.reason ?? '')));
   });
 
+  it("adds what the new version's changelog says, and the lines about each change", () => {
+    assert.equal(report.changelog?.file, 'CHANGELOG.md');
+    assert.deepEqual(report.changelog?.entries.map((entry) => entry.version), ['3.0.0', '2.5.0'], 'after 2.0.0, up to 3.0.0');
+    const format = report.groups.find((g) => g.label === 'easydate.format()');
+    assert.deepEqual(format?.related, [{ version: '3.0.0', line: '`format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order.' }]);
+    const parse = report.groups.find((g) => g.label === 'easydate.parse()');
+    assert.match(parse?.related?.[0]?.line ?? '', /^`parse\(\)` throws a `RangeError`/);
+  });
+
   it('groups identical changes and keeps their callsites', () => {
     const format = report.groups.find((g) => g.label === 'easydate.format()');
     assert.ok(format);
