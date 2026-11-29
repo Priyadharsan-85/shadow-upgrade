@@ -82,6 +82,16 @@ describe('CLI end to end', () => {
     assert.doesNotMatch(report, /app\.js:15/, 'the explicit format call is unaffected');
   });
 
+  it("quotes the new version's changelog next to each change", () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown'], app);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /- \*\*The changelog says:\*\*\n {2}- 3\.0\.0: `'format\(\)' now defaults to the US order, 'MM\/DD\/YYYY'\./);
+    assert.match(result.stdout, /<summary>What CHANGELOG\.md says from 2\.0\.0 to 3\.0\.0<\/summary>/);
+    assert.doesNotMatch(result.stdout, /First release/, 'entries up to the old version are left out');
+    const text = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache], app);
+    assert.match(text.stdout, /changelog 3\.0\.0: `format\(\)` now defaults to the US order/);
+  });
+
   it('passes with the default --fail-on breaking when nothing breaks', () => {
     const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'json'], app);
     assert.equal(result.status, 0, result.stderr);
