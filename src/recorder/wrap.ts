@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { captureCallsite } from '../callsite';
 import { handleClass, isHandle, isNativePromise } from '../handles';
-import { encode, encodeAll, type EncodeOptions, type Redactor } from '../serialize';
+import { encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
 import type { CallRecord, Outcome, Target } from '../types';
 
 export interface RecorderOptions {
@@ -38,6 +38,13 @@ function isFixedSlot(target: object, prop: string | symbol): boolean {
   const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
   return !!descriptor && descriptor.configurable === false && 'value' in descriptor && descriptor.writable === false;
 }
+
+/**
+ * Reads that say nothing about the library: module-interop probes, promise
+ * checks, and the built-in name and length of functions.
+ */
+const IGNORED_READS = new Set(['__esModule', 'then']);
+const FUNCTION_BUILTINS = new Set(['name', 'length', 'caller', 'arguments']);
 
 function isNamespace(value: unknown): value is object {
   if (typeof value !== 'object' || value === null) return false;
@@ -109,11 +116,13 @@ export class Recorder {
       get(raw, prop) {
         const value: unknown = Reflect.get(raw, prop, raw);
         if (typeof prop === 'symbol' || prop === 'prototype' || prop === 'constructor' || prop === '__proto__') return value;
-        if (isFixedSlot(raw, prop)) return value;
-        if (typeof value === 'function' || (isNamespace(value) && keyPath.length < 4)) {
-          return self.exportProxy(value as object, moduleName, [...keyPath, prop]);
+        const followed = typeof value === 'function' || (isNamespace(value) && keyPath.length < 4);
+        if (!followed) {
+          if (!(typeof raw === 'function' && FUNCTION_BUILTINS.has(prop))) self.recordRead(moduleName, [...keyPath, prop], value);
+          return value;
         }
-        return value;
+        if (isFixedSlot(raw, prop)) return value;
+        return self.exportProxy(value as object, moduleName, [...keyPath, prop]);
       },
       set(raw, prop, value) {
         return Reflect.set(raw, prop, value, raw);
@@ -246,6 +255,33 @@ export class Recorder {
 
     this.store(record, this.outcomeOf(result));
     return this.present(id, result);
+  }
+
+  /** Records a value the app read from the exports, e.g. `lib.VERSION` or `lib.defaults.format`. */
+  private recordRead(moduleName: string, keyPath: string[], value: unknown): void {
+    if (this.depth > 0 || this.stored >= this.maxCalls) return;
+    // A property that does not exist tells nothing; one that disappears later shows up as a change.
+    if (value === undefined || IGNORED_READS.has(keyPath[keyPath.length - 1] ?? '')) return;
+    if (this.sample < 1 && this.random() >= this.sample) return;
+    const record: CallRecord = {
+      v: 1,
+      id: this.nextId++,
+      session: this.options.session,
+      pkg: this.options.pkg,
+      version: this.options.version,
+      target: { kind: 'export', module: moduleName, path: keyPath },
+      read: true,
+      construct: false,
+      async: false,
+      args: [],
+      outcome: { kind: 'skipped', reason: 'pending' },
+      replayable: true,
+      exact: true,
+      time: this.now(),
+    };
+    const site = this.callsite();
+    if (site) record.callsite = site;
+    this.store(record, { kind: 'return', value: encodeRead(value, keyPath, this.encodeOptions()).value });
   }
 
   private outcomeOf(value: unknown): Outcome {
