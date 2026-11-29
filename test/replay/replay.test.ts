@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { quoteShellArg, installPackage } from '../../src/replay/install';
-import { recordKey, replay, workerEnv } from '../../src/replay/runner';
+import { recordKey, replay, sandboxFlags, workerEnv } from '../../src/replay/runner';
 import { Recorder } from '../../src/recorder/wrap';
 import type { CallRecord } from '../../src/types';
 import { fixture, removeDir, tempDir } from '../helpers';
@@ -154,6 +154,16 @@ describe('replay', () => {
     const rethrown = run.outcomes.get(recordKey(thrown));
     assert.equal(rethrown?.kind, 'throw');
     assert.match(JSON.stringify(rethrown), /no dates today/);
+  });
+
+  it('confines the worker with the permission model of each Node version', () => {
+    const paths = { toolRoot: '/tool', installDir: '/sandbox', jobFile: '/tmp/job.json', outFile: '/tmp/out.jsonl' };
+    const reads = ['--allow-fs-read=/tool', '--allow-fs-read=/sandbox', '--allow-fs-read=/tmp/job.json'];
+    assert.equal(sandboxFlags(paths, '18.20.0'), undefined, 'no permission model');
+    assert.deepEqual(sandboxFlags(paths, '20.19.0'), ['--experimental-permission', '--allow-fs-read=/tool,/sandbox,/tmp/job.json', '--allow-fs-write=/tmp/out.jsonl']);
+    assert.deepEqual(sandboxFlags(paths, '22.12.0'), ['--experimental-permission', ...reads, '--allow-fs-write=/tmp/out.jsonl']);
+    assert.deepEqual(sandboxFlags(paths, '22.13.0'), ['--permission', ...reads, '--allow-fs-write=/tmp/out.jsonl']);
+    assert.deepEqual(sandboxFlags(paths, '24.18.0'), ['--permission', ...reads, '--allow-fs-write=/tmp/out.jsonl']);
   });
 
   it('runs the worker with a minimal environment', () => {
