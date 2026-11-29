@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="570" viewBox="0 0 860 570" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="614" viewBox="0 0 980 614" role="img" aria-labelledby="title desc">
   <title id="title">shadow-upgrade check output</title>
-  <desc id="desc">Terminal output of shadow-upgrade check easydate: 30 calls compared, 20 same, 10 changed. easydate.format() and easydate().add().format() now return dates in US order, at src/invoice.js:5 and src/tracking.js:5.</desc>
+  <desc id="desc">Terminal output of shadow-upgrade check easydate: 30 calls compared, 20 same, 10 changed. easydate.format() and easydate().add().format() now return dates in US order, at src/invoice.js:5 and src/tracking.js:5, each with the matching line from the package changelog: format() now defaults to the US order.</desc>
   <style>
     text { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 14px; fill: #d7dae0; white-space: pre; }
     .dim { fill: #8b929e; }
@@ -10,13 +10,13 @@
     .p { fill: #61afef; }
     .bar { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; fill: #8b929e; }
   </style>
-  <rect width="860" height="570" rx="12" fill="#1e2128"/>
-  <rect width="860" height="36" rx="12" fill="#2a2e37"/>
-  <rect y="24" width="860" height="12" fill="#2a2e37"/>
+  <rect width="980" height="614" rx="12" fill="#1e2128"/>
+  <rect width="980" height="36" rx="12" fill="#2a2e37"/>
+  <rect y="24" width="980" height="12" fill="#2a2e37"/>
   <circle cx="22" cy="18" r="6" fill="#ff5f57"/>
   <circle cx="42" cy="18" r="6" fill="#febc2e"/>
   <circle cx="62" cy="18" r="6" fill="#28c840"/>
-  <text x="430" y="22" text-anchor="middle" class="bar">examples/quickcart</text>
+  <text x="490" y="22" text-anchor="middle" class="bar">examples/quickcart</text>
 
   <g transform="translate(24 66)">
     <text y="-8"><tspan class="g">$</tspan> shadow-upgrade check easydate \</text>
@@ -28,20 +28,22 @@
 
     <text y="144">  <tspan class="y">▲</tspan> <tspan class="b">easydate.format()</tspan>  <tspan class="y">changed</tspan>  <tspan class="dim">(5 calls)</tspan></text>
     <text y="166">    The return value changed: "01/12/2026" → "12/01/2026".</text>
-    <text y="188" class="dim">    at <tspan class="p">src/invoice.js:5</tspan> (5×)</text>
-    <text y="210" class="dim">    e.g. easydate.format(1796083200000)</text>
-    <text y="232" class="dim">      2.0.0 → "01/12/2026"</text>
-    <text y="254">      3.0.0 → <tspan class="y">"12/01/2026"</tspan></text>
+    <text y="188" class="p">    changelog 3.0.0: `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order.</text>
+    <text y="210" class="dim">    at <tspan class="p">src/invoice.js:5</tspan> (5×)</text>
+    <text y="232" class="dim">    e.g. easydate.format(1796083200000)</text>
+    <text y="254" class="dim">      2.0.0 → "01/12/2026"</text>
+    <text y="276">      3.0.0 → <tspan class="y">"12/01/2026"</tspan></text>
 
-    <text y="288">  <tspan class="y">▲</tspan> <tspan class="b">easydate().add().format()</tspan>  <tspan class="y">changed</tspan>  <tspan class="dim">(5 calls)</tspan></text>
-    <text y="310">    The return value changed: "03/12/2026" → "12/03/2026".</text>
-    <text y="332" class="dim">    at <tspan class="p">src/tracking.js:5</tspan> (5×)</text>
-    <text y="354" class="dim">    e.g. easydate(1796083200000).add(2).format()</text>
-    <text y="376" class="dim">      2.0.0 → "03/12/2026"</text>
-    <text y="398">      3.0.0 → <tspan class="y">"12/03/2026"</tspan></text>
+    <text y="310">  <tspan class="y">▲</tspan> <tspan class="b">easydate().add().format()</tspan>  <tspan class="y">changed</tspan>  <tspan class="dim">(5 calls)</tspan></text>
+    <text y="332">    The return value changed: "03/12/2026" → "12/03/2026".</text>
+    <text y="354" class="p">    changelog 3.0.0: `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order.</text>
+    <text y="376" class="dim">    at <tspan class="p">src/tracking.js:5</tspan> (5×)</text>
+    <text y="398" class="dim">    e.g. easydate(1796083200000).add(2).format()</text>
+    <text y="420" class="dim">      2.0.0 → "03/12/2026"</text>
+    <text y="442">      3.0.0 → <tspan class="y">"12/03/2026"</tspan></text>
 
-    <text y="436"><tspan class="g">$</tspan> echo $?</text>
-    <text y="458">0   <tspan class="dim"># "changed" is below the default --fail-on breaking; use --fail-on changed to fail</tspan></text>
-    <text y="486"><tspan class="g">$</tspan> <tspan class="dim">▍</tspan></text>
+    <text y="480"><tspan class="g">$</tspan> echo $?</text>
+    <text y="502">0   <tspan class="dim"># "changed" is below the default --fail-on breaking; use --fail-on changed to fail</tspan></text>
+    <text y="530"><tspan class="g">$</tspan> <tspan class="dim">▍</tspan></text>
   </g>
 </svg>

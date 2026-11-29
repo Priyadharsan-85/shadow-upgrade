@@ -32,7 +32,7 @@ replays those exact calls against the new version, and shows you every call
 that now behaves differently, with the line of your code that made it.
 
 <p align="center">
-  <img src="docs/images/check-output.svg" alt="Terminal output: shadow-upgrade check easydate 2.0.0 → 3.0.0 compared 30 calls; easydate.format() at src/invoice.js:5 and easydate().add().format() at src/tracking.js:5 now return MM/DD/YYYY instead of DD/MM/YYYY" width="860">
+  <img src="docs/images/check-output.svg" alt="Terminal output: shadow-upgrade check easydate 2.0.0 → 3.0.0 compared 30 calls; easydate.format() at src/invoice.js:5 and easydate().add().format() at src/tracking.js:5 now return MM/DD/YYYY instead of DD/MM/YYYY, each shown with the matching line from the package changelog" width="980">
 </p>
 
 <sub>Real output from [`examples/quickcart`](examples/quickcart). `src/checkout.js`
@@ -69,6 +69,9 @@ passes an explicit format, is unaffected, and is correctly not reported.</sub>
    structurally against the new version.
 4. **Report.** Changes are grouped by function and kind of change, sorted by
    severity, and rendered as text, a Markdown pull request comment, or JSON.
+   When the new version ships a changelog, each change is shown with the lines
+   that mention it, so you see what the authors said next to what your code
+   will actually get. Only the installed files are read; nothing is fetched.
 
 ### What happens to each recorded call
 
@@ -252,6 +255,8 @@ The return value changed: "01/12/2026" → "12/01/2026".
 
 - **Calls affected:** 5
 - **Where:** `src/invoice.js:5` (5)
+- **The changelog says:**
+  - 3.0.0: `` `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order. ``
 
 ````text
 easydate.format(1796083200000)
@@ -266,6 +271,8 @@ The return value changed: "03/12/2026" → "12/03/2026".
 
 - **Calls affected:** 5
 - **Where:** `src/tracking.js:5` (5)
+- **The changelog says:**
+  - 3.0.0: `` `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order. ``
 
 ````text
 easydate(1796083200000).add(2).format()
@@ -273,6 +280,27 @@ easydate(1796083200000).add(2).format()
   3.0.0: "12/03/2026"
   at src/tracking.js:5
 ````
+
+<details><summary>What CHANGELOG.md says from 2.0.0 to 3.0.0</summary>
+
+````text
+3.0.0
+### Changed
+
+- `format()` now defaults to the US order, `MM/DD/YYYY`. Pass a pattern to keep the old order.
+- `DEFAULT_FORMAT` follows the new default.
+- `parse()` throws a `RangeError` for text that is not a date, instead of returning an invalid date.
+- `info()` returns `quarter` instead of `weekend`.
+- `toUnix()` returns milliseconds.
+- `sortBy()` sorts newest first.
+
+2.5.0
+### Added
+
+- `nextBusinessDay()` skips weekends.
+````
+
+</details>
 
 <sub>Replayed 30 recorded calls (recorded on 2.0.0) in 0.3s · Unstable calls give different results on every run and are not counted as changes</sub>
 
