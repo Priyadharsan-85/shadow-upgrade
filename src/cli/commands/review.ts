@@ -1,8 +1,9 @@
+import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
 import { COMMENT_MARKER, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
-import { parseFailOn, parseFlags, parseFormat, parsePositiveInt, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
+import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
@@ -22,7 +23,7 @@ Options:
       --cache-dir <folder>  Where package sandboxes are kept
       --no-sandbox          Let replayed code write files and start processes
                             (only for libraries that need it; see SECURITY.md)
-`;
+${EXPLAIN_HELP}`;
 
 interface Checked {
   change: DependencyChange;
@@ -73,6 +74,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     timeout: { type: 'string' },
     'cache-dir': { type: 'string' },
     'no-sandbox': { type: 'boolean' },
+    ...EXPLAIN_FLAGS,
     help: { type: 'boolean', short: 'h' },
   });
   if (values.help) {
@@ -83,6 +85,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
   const format = parseFormat(values.format, 'markdown');
   const failOn = parseFailOn(values['fail-on']);
   const timeout = parsePositiveInt('timeout', values.timeout);
+  const explain = parseExplain(values, ctx.env);
   const dir = recordingsDir(ctx.cwd, values.dir);
 
   const changes = detectDependencyChanges({ base: values.base, ...(values.head ? { head: values.head } : {}), cwd: ctx.cwd });
@@ -106,6 +109,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
         ...(values['no-sandbox'] ? { sandbox: false } : {}),
         ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
       });
+      if (explain) await explainReport(report, explain);
       checked.push({ change, report });
     } catch (error) {
       checked.push({ change, error: (error as Error).message.split('\n')[0] ?? String(error) });

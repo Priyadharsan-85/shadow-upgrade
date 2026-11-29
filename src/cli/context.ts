@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import type { Report, Verdict } from '../analyze';
+import { localModelUrl, NotLocalError, type ExplainOptions } from '../explain';
 import type { Source } from '../replay/install';
 
 /** Everything a command needs from the outside world, so commands are easy to test. */
@@ -96,6 +97,39 @@ export function parseSampleRate(value: string | undefined): number | undefined {
   }
   return rate;
 }
+
+/** Help text shared by check and review. */
+export const EXPLAIN_HELP = `      --explain             Ask a model on this machine (Ollama) to explain each
+                            change. Off by default; nothing leaves the machine
+      --explain-model <name>  Ollama model (default: llama3.2)
+      --explain-url <url>   Ollama address, localhost only (default:
+                            $SHADOW_OLLAMA_URL or http://127.0.0.1:11434)
+`;
+
+/**
+ * Options for --explain, or undefined when it is off. A model address that is
+ * not on this machine is a usage error, raised before anything runs.
+ */
+export function parseExplain(values: { explain?: boolean; 'explain-model'?: string; 'explain-url'?: string }, env: NodeJS.ProcessEnv): ExplainOptions | undefined {
+  if (!values.explain) {
+    if (values['explain-model'] !== undefined || values['explain-url'] !== undefined) throw new UsageError('--explain-model and --explain-url need --explain');
+    return undefined;
+  }
+  const url = values['explain-url'] ?? env.SHADOW_OLLAMA_URL;
+  try {
+    if (url !== undefined) localModelUrl(url);
+  } catch (error) {
+    if (error instanceof NotLocalError) throw new UsageError(error.message);
+    throw error;
+  }
+  return { ...(url !== undefined ? { url } : {}), ...(values['explain-model'] ? { model: values['explain-model'] } : {}) };
+}
+
+export const EXPLAIN_FLAGS = {
+  explain: { type: 'boolean' },
+  'explain-model': { type: 'string' },
+  'explain-url': { type: 'string' },
+} as const;
 
 export type Format = 'text' | 'markdown' | 'json';
 

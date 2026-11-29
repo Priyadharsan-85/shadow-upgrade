@@ -156,6 +156,10 @@ describe('review', () => {
     assert.deepEqual(open.calls.map((options) => options.sandbox), [false, false]);
   });
 
+  it('refuses a remote model for --explain before checking anything', async () => {
+    await assert.rejects(run(['--explain', '--explain-url', 'https://models.example.com'], { dayjs: 'review', ms: 'review' }), /must run on this machine/);
+  });
+
   it('says so when no upgraded dependency has recordings', async () => {
     const result = await run(['--dir', 'no-recordings-here'], {});
     assert.equal(result.code, 0, result.stderr);
