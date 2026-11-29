@@ -149,6 +149,13 @@ describe('review', () => {
     assert.deepEqual(json.results[1], { name: 'ms', from: '2.0.0', to: '2.1.3', error: 'install failed' });
   });
 
+  it('replays sandboxed unless --no-sandbox is given', async () => {
+    const sandboxed = await run([], { dayjs: 'safe', ms: 'safe' });
+    assert.deepEqual(sandboxed.calls.map((options) => options.sandbox), [undefined, undefined], 'default: the sandbox is on');
+    const open = await run(['--no-sandbox'], { dayjs: 'safe', ms: 'safe' });
+    assert.deepEqual(open.calls.map((options) => options.sandbox), [false, false]);
+  });
+
   it('says so when no upgraded dependency has recordings', async () => {
     const result = await run(['--dir', 'no-recordings-here'], {});
     assert.equal(result.code, 0, result.stderr);

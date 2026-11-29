@@ -96,6 +96,8 @@ export interface AnalyzeOptions {
   install?: InstallOptions;
   /** Limit per replay process. */
   timeoutMs?: number;
+  /** Replay under Node's permission model (default: true). */
+  sandbox?: boolean;
   floatTolerance?: number;
   /** Examples kept per change group. */
   maxExamples?: number;
@@ -320,7 +322,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
 
   const replays: Replays = { baselineA: new Map(), baselineB: new Map(), candidate: new Map() };
   for (const [zone, records] of byZone) {
-    const common = { records, timeZone: zone || undefined, redaction, timeoutMs: options.timeoutMs };
+    const common = { records, timeZone: zone || undefined, redaction, timeoutMs: options.timeoutMs, sandbox: options.sandbox };
     const [a, b, c] = await Promise.all([
       replay({ ...common, installDir: fromInstall.dir }),
       replay({ ...common, installDir: fromInstall.dir }),
