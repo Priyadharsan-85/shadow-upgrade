@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import Module from 'node:module';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { commandLine, withRequire } from '../src/cli/commands/record';
+import { commandLine, noCallsHint, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
 import { parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
@@ -131,6 +131,11 @@ describe('CLI helpers', () => {
   it('adds the preload script to NODE_OPTIONS with forward slashes', () => {
     assert.equal(withRequire(undefined, 'C:\\a b\\register.js'), '--require "C:/a b/register.js"');
     assert.equal(withRequire('--max-old-space-size=4096', '/x/register.js'), '--max-old-space-size=4096 --require "/x/register.js"');
+  });
+
+  it('explains why nothing was recorded, for the running Node', () => {
+    assert.match(noCallsHint(true), /require\(\) or import/);
+    assert.match(noCallsHint(false), /import are recorded only on Node 22\.15 or newer/);
   });
 
   it('builds command lines', () => {
