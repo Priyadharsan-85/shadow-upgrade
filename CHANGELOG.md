@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-11-29)
 
 - Reports quote the new version's own changelog: each change is shown with
   the changelog lines that mention it, and the Markdown report includes the
