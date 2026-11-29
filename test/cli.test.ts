@@ -275,6 +275,22 @@ describe('CLI on an ES module app', () => {
     assert.match(recorded.stderr, /easydate@2\.0\.0: 4 calls/, 'import and require of the same package, recorded once each');
     assert.match(recorded.stderr, /tinyslug@1\.0\.0: 2 calls/, 'the default and the named function; the constant is bound at import time');
   });
+
+  it('checks an ES module package and points at the importing line', (t) => {
+    if (!supported) return t.skip('this Node has no synchronous module hooks');
+    const cache = tempDir('cli-cache-esm');
+    try {
+      const result = cli(['check', 'tinyslug', '--from-dir', fixture('tinyslug-1'), '--to-dir', fixture('tinyslug-2'), '--cache-dir', cache, '--format', 'markdown', '--output', 'report.md'], app);
+      assert.equal(result.status, 0, result.stderr);
+      const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
+      assert.match(report, /`tinyslug\(\)` · changed/, 'the default export is labelled like a call on the package');
+      assert.match(report, /The return value changed: "hello-world" → "hello_world"\./);
+      assert.match(report, /`app\.js:5` \(1\)/);
+      assert.match(report, /\| 2 \| 1 \| 1 \| 0 \| 0 \|/, 'words() is compared and unchanged');
+    } finally {
+      removeDir(cache);
+    }
+  });
 });
 
 describe('CLI on an upgrade that cannot be verified', () => {
