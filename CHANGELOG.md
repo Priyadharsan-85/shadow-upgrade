@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-29)
 
 - Packages loaded with `import` are recorded too, on Node 22.15+ / 23.5+:
   both CommonJS packages imported from ES module code and ESM-only packages,
