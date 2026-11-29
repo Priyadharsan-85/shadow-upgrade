@@ -68,6 +68,8 @@ function renderGroup(group: ChangeGroup, report: Report, options: Required<Markd
     lines.push('- **The changelog says:**');
     for (const related of group.related) lines.push(`  - ${related.version}: ${inlineCode(clip(related.line, 200))}`);
   }
+  // Model output is shaped by changelog text, so it is untrusted too: shown as code only.
+  if (group.explanation) lines.push(`- **A local model's guess (may be wrong):** ${inlineCode(group.explanation)}`);
   if (group.examples.length > 0) {
     lines.push('', `<details><summary>${group.examples.length === 1 ? 'Example' : 'Examples'}</summary>`, '', '````text');
     for (const example of group.examples) {
