@@ -42,6 +42,41 @@ other tools.
 | `replayable` | `false` when arguments contain functions or promises; `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
+| `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
+
+### Property reads
+
+When the app reads a non-function value from the exports, such as
+`easydate.DEFAULT_FORMAT` or `easydate.defaults.locale`, the record has
+`"read": true`, an `export` target whose `path` ends at the property, no
+`args`, and the value as a `return` outcome:
+
+```json
+{
+  "v": 1,
+  "id": 7,
+  "session": "12345-mf3k2p-a1b2c3",
+  "pkg": "easydate",
+  "version": "2.0.0",
+  "target": { "kind": "export", "module": "easydate", "path": ["DEFAULT_FORMAT"] },
+  "read": true,
+  "construct": false,
+  "async": false,
+  "args": [],
+  "outcome": { "kind": "return", "value": "DD/MM/YYYY" },
+  "replayable": true,
+  "exact": true,
+  "callsite": "src/settings.js:4",
+  "time": 1796083200000
+}
+```
+
+Missing properties (`undefined`) and the module-interop probes `__esModule` and
+`then` are not recorded. A value read through a sensitive name anywhere on the
+path, like `settings.password`, is stored as `redacted`. Older readers that do
+not know `read` would treat the record as a call and replay it as one; it
+fails there as "not a function" in both versions, so it is never reported as
+a change.
 
 ## Encoded values
 
