@@ -73,10 +73,10 @@ When the app reads a non-function value from the exports, such as
 
 Missing properties (`undefined`) and the module-interop probes `__esModule` and
 `then` are not recorded. A value read through a sensitive name anywhere on the
-path, like `settings.password`, is stored as `redacted`. Older readers that do
-not know `read` would treat the record as a call and replay it as one; it
-fails there as "not a function" in both versions, so it is never reported as
-a change.
+path, like `settings.password`, is stored as `redacted`. shadow-upgrade 0.2.0
+and older do not know `read`: they replay the record as a call, which throws
+"not a function" instead of returning the recorded value, so the record is
+classified as unstable and ignored, never reported as a change.
 
 ## Encoded values
 
