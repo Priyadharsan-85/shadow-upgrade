@@ -7,6 +7,9 @@
   the first call of a chain, so recorded chains are always complete. (#12)
 - The source maps in the npm package now embed their TypeScript sources, so
   stack traces with `--enable-source-maps` point to real code. (#20)
+- Releases build before publishing and check the packed tarball first
+  (`npm run check:package`): entry points present, nothing private
+  included, and the installed CLI runs. CI runs the same check. (#21)
 - `review` and the GitHub Action read exact versions from `pnpm-lock.yaml`
   (v5 to v9) and `yarn.lock` (classic and Berry), as well as
   `npm-shrinkwrap.json`. Before this, yarn and pnpm projects fell back to the
