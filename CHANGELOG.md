@@ -5,6 +5,8 @@
 - `record --sample <rate>` (for example `0.05` or `5%`) records only a share
   of call chains, for long runs against real traffic. The decision is made at
   the first call of a chain, so recorded chains are always complete. (#12)
+- The source maps in the npm package now embed their TypeScript sources, so
+  stack traces with `--enable-source-maps` point to real code. (#20)
 - `review` and the GitHub Action read exact versions from `pnpm-lock.yaml`
   (v5 to v9) and `yarn.lock` (classic and Berry), as well as
   `npm-shrinkwrap.json`. Before this, yarn and pnpm projects fell back to the
