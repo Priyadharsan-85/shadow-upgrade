@@ -100,6 +100,27 @@ describe('review', () => {
     assert.doesNotMatch(result.stdout, /left-pad/);
   });
 
+  it('reports a check that failed, warns, and fails only with --fail-on changed', async () => {
+    const outcomes = { dayjs: 'safe' as const, ms: new Error('npm install ms@2.1.3 failed\nnpm ERR! code E404') };
+    const result = await run([], outcomes);
+    assert.equal(result.code, 0, 'the default level only warns');
+    assert.match(result.stdout, /### `ms` 2\.0\.0 → 2\.1\.3\n\n⚠️ Could not check this upgrade: npm install ms@2\.1\.3 failed\n/);
+    assert.doesNotMatch(result.stdout, /npm ERR!/, 'only the first line of the error goes into the comment');
+    assert.match(result.stderr, /shadow-upgrade: warning: ms 2\.0\.0 → 2\.1\.3 was not verified: the check failed \(npm install ms@2\.1\.3 failed\)\./);
+
+    assert.equal((await run(['--fail-on', 'changed'], outcomes)).code, 1);
+    assert.equal((await run(['--fail-on', 'never'], outcomes)).code, 0);
+    const inActions = await run([], outcomes, { GITHUB_ACTIONS: 'true' });
+    assert.match(inActions.stderr, /^::warning title=Shadow Upgrade::ms 2\.0\.0 → 2\.1\.3 was not verified/m);
+  });
+
+  it('warns about an upgrade that could not be verified', async () => {
+    const result = await run([], { dayjs: 'unknown', ms: 'safe' });
+    assert.equal(result.code, 0);
+    assert.match(result.stderr, /warning: dayjs 1\.11\.10 → 1\.11\.13 was not verified: none of the 1 recorded calls could be compared/);
+    assert.equal((await run(['--fail-on', 'changed'], { dayjs: 'unknown', ms: 'safe' })).code, 1);
+  });
+
   it('says so when no upgraded dependency has recordings', async () => {
     const result = await run(['--dir', 'no-recordings-here'], {});
     assert.equal(result.code, 0, result.stderr);
