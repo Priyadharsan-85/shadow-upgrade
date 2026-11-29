@@ -26,9 +26,9 @@ async function recordApp(dir: string): Promise<void> {
   await easydate.nextBusinessDay(Date.UTC(2026, 11, 4));
   easydate.randomId();
   try {
-    easydate.format((() => DEC_5) as unknown as number);
+    easydate.format(Promise.resolve(DEC_5) as unknown as number);
   } catch {
-    // a callback argument: recorded but not replayable
+    // a promise argument: recorded but not replayable
   }
   store.flush();
 }

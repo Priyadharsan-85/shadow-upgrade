@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { captureCallsite } from '../callsite';
 import { handleClass, isHandle, isNativePromise } from '../handles';
-import { encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
-import type { CallRecord, Outcome, Target } from '../types';
+import { CALLBACK_ARG_LIMITS, encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
+import type { CallbackLog, CallRecord, Outcome, Target } from '../types';
 
 export interface RecorderOptions {
   pkg: string;
@@ -31,6 +31,15 @@ type AnyFunction = (...args: unknown[]) => unknown;
 type Constructor = new (...args: unknown[]) => unknown;
 
 const SNAPSHOT_LIMITS: EncodeOptions = { maxDepth: 4, maxItems: 50, maxString: 2000 };
+/** More invocations than this make a call unreplayable: the log would be huge. */
+export const MAX_CALLBACK_CALLS = 1000;
+
+/** A callback whose invocations are being logged for one running call. */
+interface ActiveCallback {
+  log: CallbackLog;
+  /** Shared by all callbacks of the call: why it cannot be replayed faithfully. */
+  state: { problem?: string; inexact: boolean };
+}
 const OWN_DIST = path.resolve(__dirname, '..');
 
 /** Properties a proxy must return untouched (proxy invariant: non-configurable, non-writable data). */
@@ -67,6 +76,10 @@ export class Recorder {
   private readonly rawOf = new WeakMap<object, object>();
   private readonly exportProxies = new WeakMap<object, Map<string, object>>();
   private readonly methodProxies = new WeakMap<object, Map<string | symbol, { fn: AnyFunction; proxy: AnyFunction }>>();
+  /** One stable stand-in per app function, so the library sees the same function every time. */
+  private readonly callbackProxies = new WeakMap<object, AnyFunction>();
+  /** For each app function: the calls currently logging it (innermost last). */
+  private readonly activeCallbacks = new WeakMap<object, ActiveCallback[]>();
   private readonly maxCalls: number;
   private readonly sample: number;
   private readonly random: () => number;
@@ -196,7 +209,7 @@ export class Recorder {
   private invoke(target: Target, fn: AnyFunction, thisArg: unknown, args: unknown[], construct: boolean, newTarget?: unknown): unknown {
     const rawThis = this.unwrap(thisArg);
     // Only top-level arguments are unwrapped: copying containers would break libraries that mutate them.
-    const rawArgs = args.map((arg) => this.unwrap(arg));
+    const rawArgs = args.map((arg) => this.passArg(arg));
     const call = () =>
       construct
         ? Reflect.construct(fn as unknown as Constructor, rawArgs, (newTarget ?? fn) as Constructor)
@@ -208,7 +221,13 @@ export class Recorder {
     if (target.kind === 'export' && this.sample < 1 && this.random() >= this.sample) return call();
 
     const id = this.nextId++;
-    const encodedArgs = encodeAll(args, this.encodeOptions());
+    // App functions among the arguments become callbacks: { $t: 'callback', id } plus a log of their calls.
+    const callbackIds = new Map<object, number>();
+    for (const arg of rawArgs) {
+      const original = typeof arg === 'function' ? this.rawOf.get(arg) : undefined;
+      if (original && this.callbackProxies.get(original) === arg && !callbackIds.has(original)) callbackIds.set(original, callbackIds.size);
+    }
+    const encodedArgs = encodeAll(args, { ...this.encodeOptions(), callbackRef: (value) => callbackIds.get(this.unwrap(value)) });
     const record: CallRecord = {
       v: 1,
       id,
@@ -228,13 +247,19 @@ export class Recorder {
     const site = this.callsite();
     if (site) record.callsite = site;
 
+    const stopLogging = this.logCallbacks(record, [...callbackIds.keys()]);
+    const finish = (outcome: Outcome) => {
+      stopLogging();
+      this.store(record, outcome);
+    };
+
     let result: unknown;
     this.depth++;
     try {
       result = call();
     } catch (error) {
       this.depth--;
-      this.store(record, { kind: 'throw', error: encode(error, this.encodeOptions()).value });
+      finish({ kind: 'throw', error: encode(error, this.encodeOptions()).value });
       throw error;
     }
     this.depth--;
@@ -243,17 +268,17 @@ export class Recorder {
       record.async = true;
       return result.then(
         (value) => {
-          this.store(record, this.outcomeOf(value));
+          finish(this.outcomeOf(value));
           return this.present(id, value);
         },
         (error: unknown) => {
-          this.store(record, { kind: 'throw', error: encode(error, this.encodeOptions()).value });
+          finish({ kind: 'throw', error: encode(error, this.encodeOptions()).value });
           throw error;
         },
       );
     }
 
-    this.store(record, this.outcomeOf(result));
+    finish(this.outcomeOf(result));
     return this.present(id, result);
   }
 
@@ -284,6 +309,82 @@ export class Recorder {
     this.store(record, { kind: 'return', value: encodeRead(value, keyPath, this.encodeOptions()).value });
   }
 
+  /**
+   * What the library receives for an argument: the raw object behind our
+   * proxies, or for a function from the app, its stable logging stand-in.
+   */
+  private passArg(arg: unknown): unknown {
+    const raw = this.unwrap(arg);
+    if (typeof raw !== 'function' || this.ids.has(raw)) return raw;
+    // A library function handed back to the library runs as itself, never as a callback stand-in.
+    const fromLibrary = arg !== raw && !this.callbackProxies.has(raw);
+    return fromLibrary ? raw : this.callbackProxy(raw as AnyFunction);
+  }
+
+  private callbackProxy(fn: AnyFunction): AnyFunction {
+    const existing = this.callbackProxies.get(fn);
+    if (existing) return existing;
+    const self = this;
+    // A Proxy keeps name, length, prototype and `new` working exactly like the original.
+    const proxy = new Proxy(fn, {
+      apply(target, thisArg, args) {
+        const stack = self.activeCallbacks.get(target);
+        const active = stack?.[stack.length - 1];
+        return active ? self.runLogged(active, target, thisArg, args) : Reflect.apply(target, thisArg, args);
+      },
+    });
+    this.callbackProxies.set(fn, proxy);
+    this.rawOf.set(proxy, fn);
+    return proxy;
+  }
+
+  /** Starts logging the given callbacks into the record; returns the function that stops it. */
+  private logCallbacks(record: CallRecord, originals: object[]): () => void {
+    if (originals.length === 0) return () => undefined;
+    const state: ActiveCallback['state'] = { inexact: false };
+    const logs = originals.map((original) => {
+      const active: ActiveCallback = { log: { calls: [] }, state };
+      const stack = this.activeCallbacks.get(original) ?? [];
+      stack.push(active);
+      this.activeCallbacks.set(original, stack);
+      return active;
+    });
+    record.callbacks = logs.map((active) => active.log);
+    return () => {
+      originals.forEach((original, i) => {
+        const stack = this.activeCallbacks.get(original);
+        const at = stack?.lastIndexOf(logs[i] as ActiveCallback) ?? -1;
+        if (stack && at >= 0) stack.splice(at, 1);
+      });
+      if (state.problem) {
+        record.replayable = false;
+        record.reason = state.problem;
+      }
+      if (state.inexact) record.exact = false;
+    };
+  }
+
+  /** Runs an app callback for the library and logs what it was asked and what it answered. */
+  private runLogged(active: ActiveCallback, fn: AnyFunction, thisArg: unknown, args: unknown[]): unknown {
+    const { log, state } = active;
+    if (log.calls.length >= MAX_CALLBACK_CALLS) {
+      state.problem ??= `a callback was called more than ${MAX_CALLBACK_CALLS} times`;
+      return Reflect.apply(fn, thisArg, args);
+    }
+    const encodedArgs = args.map((arg) => encode(arg, { ...this.encodeOptions(), ...CALLBACK_ARG_LIMITS }).value);
+    try {
+      const result = Reflect.apply(fn, thisArg, args);
+      const encoded = encode(result, this.encodeOptions());
+      if (encoded.flags.opaque) state.problem ??= 'a callback returned a function or promise';
+      if (encoded.flags.lossy || encoded.flags.redacted) state.inexact = true;
+      log.calls.push({ args: encodedArgs, outcome: { kind: 'return', value: encoded.value } });
+      return result;
+    } catch (error) {
+      log.calls.push({ args: encodedArgs, outcome: { kind: 'throw', error: encode(error, this.encodeOptions()).value } });
+      throw error;
+    }
+  }
+
   private outcomeOf(value: unknown): Outcome {
     const raw = this.unwrap(value);
     if (isHandle(raw)) {
@@ -307,7 +408,7 @@ export class Recorder {
     if (outcome.kind === 'return' || outcome.kind === 'throw') {
       // Identical calls from the same line with identical results add nothing; keep one of them.
       const key = createHash('sha1')
-        .update(JSON.stringify([record.target, record.construct, record.args, outcome, record.callsite]))
+        .update(JSON.stringify([record.target, record.construct, record.args, record.callbacks, outcome, record.callsite]))
         .digest('base64');
       if (this.seen.has(key)) return;
       this.seen.add(key);
