@@ -3,10 +3,14 @@
  * (the `shadow-upgrade record` command sets this up for you).
  *
  * Hooks `require` so the packages listed in SHADOW_PACKAGES are wrapped by a
- * Recorder the first time application code loads them.
+ * Recorder the first time application code loads them. Where Node has
+ * synchronous module hooks (22.15+, 23.5+), `import` from application code is
+ * redirected to a small generated module that re-exports the same recording
+ * proxies.
  */
-import Module from 'node:module';
+import Module, { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findPackageRoot, packageNameOf, readPackageJson } from '../pkg';
 import { createRedactor } from '../redact';
 import type { SessionMeta } from '../types';
@@ -31,11 +35,54 @@ export interface Installation {
   recorders: Map<string, Recorder>;
 }
 
-function isApplicationCode(parent: NodeModule | undefined, config: RecorderConfig): boolean {
-  const file = parent?.filename;
+/** Prefix of the generated modules that stand in for an imported package. */
+export const ESM_SHIM_PREFIX = 'shadow-upgrade-esm:';
+const ESM_EXPORTS = Symbol.for('shadow-upgrade.esm');
+
+interface ResolveResult {
+  url: string;
+  format?: string | null;
+  shortCircuit?: boolean;
+}
+interface ResolveContext {
+  conditions?: string[];
+  parentURL?: string;
+}
+interface LoadResult {
+  format: string;
+  source?: string;
+  shortCircuit?: boolean;
+}
+interface SyncHooks {
+  resolve(specifier: string, context: ResolveContext, nextResolve: (specifier: string, context: ResolveContext) => ResolveResult): ResolveResult;
+  load(url: string, context: object, nextLoad: (url: string, context: object) => LoadResult): LoadResult;
+}
+type RegisterHooks = (hooks: SyncHooks) => unknown;
+
+const isModuleNamespace = (value: unknown): value is Record<string, unknown> => Object.prototype.toString.call(value) === '[object Module]';
+const isPlainObject = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === null || proto === Object.prototype;
+};
+
+/** The source of the module that stands in for an imported package. */
+export function esmShimSource(id: number, names: readonly string[]): string {
+  const lines = [`const recorded = globalThis[Symbol.for('shadow-upgrade.esm')](${id});`];
+  names.forEach((name, i) => {
+    lines.push(`const v${i} = recorded[${JSON.stringify(name)}];`, `export { v${i} as ${JSON.stringify(name)} };`);
+  });
+  return `${lines.join('\n')}\n`;
+}
+
+function isApplicationFile(file: string | undefined, config: RecorderConfig): boolean {
   if (!file) return true;
   if (file.startsWith(OWN_DIST)) return false;
   return config.includeDependencies || !/[\\/]node_modules[\\/]/.test(file);
+}
+
+function isApplicationCode(parent: NodeModule | undefined, config: RecorderConfig): boolean {
+  return isApplicationFile(parent?.filename, config);
 }
 
 export function install(config: RecorderConfig = loadConfig()): Installation | undefined {
@@ -114,6 +161,81 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
       return exports;
     }
   };
+
+  installEsmHooks();
+
+  /**
+   * Records packages that application code imports. The package is loaded with
+   * require() (which also loads ES modules on current Node), so the generated
+   * module shares its single instance with everything else that imports it.
+   */
+  function installEsmHooks(): void {
+    const registerHooks = (Module as unknown as { registerHooks?: RegisterHooks }).registerHooks;
+    if (typeof registerHooks !== 'function') {
+      log('ES module imports are not recorded on this Node (needs 22.15 or newer)');
+      return;
+    }
+    const requireOriginal = createRequire(__filename);
+    const shims: { exports: Record<string, unknown>; names: string[] }[] = [];
+    const shimUrls = new Map<string, string>();
+    (globalThis as { [ESM_EXPORTS]?: (id: number) => unknown })[ESM_EXPORTS] = (id) => shims[id]?.exports;
+
+    const buildShim = (name: string, specifier: string, file: string): string | undefined => {
+      const original: unknown = requireOriginal(file);
+      const recorder = recorderFor(name, file);
+      if (!recorder) return undefined;
+      const namespace = isModuleNamespace(original);
+      const defaultValue: unknown = namespace ? original.default : original;
+      const wrappedDefault = recorder.wrapModule(defaultValue, specifier);
+      const source = (namespace ? original : defaultValue) as Record<string, unknown>;
+      const members = (namespace ? recorder.wrapModule({ ...original }, specifier) : wrappedDefault) as Record<string, unknown>;
+      const canHaveMembers = (typeof source === 'object' && source !== null) || typeof source === 'function';
+      const names = [...new Set([...(namespace ? [] : ['default']), ...(canHaveMembers ? Object.keys(source) : [])])];
+      const reexported: Record<string, unknown> = {};
+      for (const exported of names) {
+        if (exported === 'default') {
+          reexported.default = wrappedDefault;
+          continue;
+        }
+        const raw = source[exported];
+        // Functions and namespaces come through the recorder. Constants are bound
+        // once at import time, so there is no later read to record.
+        reexported[exported] = typeof raw === 'function' || isPlainObject(raw) ? members[exported] : raw;
+      }
+      const id = shims.push({ exports: reexported, names }) - 1;
+      return `${ESM_SHIM_PREFIX}${id}`;
+    };
+
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        const result = nextResolve(specifier, context);
+        try {
+          // require() is handled by the Module._load hook above.
+          if (context.conditions?.includes('require')) return result;
+          const name = packageNameOf(specifier);
+          if (!name || !tracked.has(name) || !result.url.startsWith('file:')) return result;
+          const parentFile = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : undefined;
+          if (!parentFile || !isApplicationFile(parentFile, config)) return result;
+          const key = `${result.url}\0${specifier}`;
+          let url = shimUrls.get(key);
+          if (!url) {
+            url = buildShim(name, specifier, fileURLToPath(result.url));
+            if (!url) return result;
+            shimUrls.set(key, url);
+          }
+          return { url, format: 'module', shortCircuit: true };
+        } catch (error) {
+          log(`not recording the import of ${specifier}: ${(error as Error).message}`);
+          return result;
+        }
+      },
+      load(url, context, nextLoad) {
+        if (!url.startsWith(ESM_SHIM_PREFIX)) return nextLoad(url, context);
+        const id = Number(url.slice(ESM_SHIM_PREFIX.length));
+        return { format: 'module', source: esmShimSource(id, shims[id]?.names ?? []), shortCircuit: true };
+      },
+    });
+  }
 
   const installation: Installation = { config, store, recorders };
   globalState[INSTALLED] = installation;
