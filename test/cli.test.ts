@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import Module from 'node:module';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { commandLine, withRequire } from '../src/cli/commands/record';
@@ -229,6 +230,45 @@ describe('CLI on a call that takes a callback', () => {
     assert.match(report, /2\.0\.0: \[\{ id: "a".*\n {2}3\.0\.0: \[\{ id: "b"/, 'oldest first before, newest first after');
     assert.match(report, /`app\.js:2` \(1\)/);
     assert.match(report, /\| 1 \| 0 \| 1 \| 0 \| 0 \|/, 'compared, not skipped');
+  });
+});
+
+describe('CLI on an ES module app', () => {
+  // import is recorded where Node has synchronous module hooks (22.15+, 23.5+).
+  const supported = typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function';
+  let app: string;
+  let recorded: ReturnType<typeof cli>;
+
+  before(() => {
+    if (!supported) return;
+    app = tempDir('app-esm');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.cpSync(fixture('tinyslug-1'), path.join(app, 'node_modules', 'tinyslug'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'esm-app', type: 'module', private: true, dependencies: { easydate: '^2.0.0', tinyslug: '^1.0.0' } }));
+    fs.writeFileSync(
+      path.join(app, 'app.js'),
+      [
+        "import easydate from 'easydate';", // a CommonJS package
+        "import slug, { words, SEPARATOR } from 'tinyslug';", // an ES module package
+        "import { createRequire } from 'node:module';",
+        'const require = createRequire(import.meta.url);',
+        "console.log(easydate.format(0), easydate(0).add(1).format(), slug('Hello World'), words('A b').length, SEPARATOR, require('easydate').format(0));",
+        '',
+      ].join('\n'),
+    );
+    recorded = cli(['record', '--', 'node', 'app.js'], app);
+  });
+
+  after(() => {
+    if (app) removeDir(app);
+  });
+
+  it('records imports from application code without changing what the app does', (t) => {
+    if (!supported) return t.skip('this Node has no synchronous module hooks');
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.match(recorded.stdout, /^01\/01\/1970 02\/01\/1970 hello-world 2 - 01\/01\/1970$/m);
+    assert.match(recorded.stderr, /easydate@2\.0\.0: 4 calls/, 'import and require of the same package, recorded once each');
+    assert.match(recorded.stderr, /tinyslug@1\.0\.0: 2 calls/, 'the default and the named function; the constant is bound at import time');
   });
 });
 
