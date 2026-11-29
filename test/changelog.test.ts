@@ -25,6 +25,11 @@ describe('changelog', () => {
     assert.deepEqual(versions('## 2.0.0\n- Requires Node 20.0.0 now\n1.2.3 is no longer supported.\n'), ['2.0.0']);
   });
 
+  it('strips terminal escape codes and bidirectional overrides', () => {
+    const [entry] = parseChangelog('## 1.0.0\n- \u001b[2J\u001b[31mformat()\u001b[0m is ‮safe‬\n');
+    assert.equal(entry?.text, '- [2J[31mformat()[0m is safe');
+  });
+
   it('orders versions with prereleases before their release', () => {
     assert.equal(compareVersions('2.10.0', '2.9.0'), 1);
     assert.equal(compareVersions('3.0.0-beta.2', '3.0.0'), -1);

@@ -32,6 +32,17 @@ const MARKDOWN_HEADING = new RegExp(String.raw`^#{1,4}\s*(?:version\s+)?\[?v?${S
 /** `2.1.0 / 2026-01-01` (History.md), or a version alone on a line above `===` / `---`. */
 const PLAIN_HEADING = new RegExp(String.raw`^v?${SEMVER}(?:\s*/\s*\d{4}-\d{2}-\d{2}.*)?\s*$`);
 const UNDERLINE = /^(=+|-+)\s*$/;
+/**
+ * Control characters (including the ESC of terminal escape codes) and
+ * bidirectional overrides: a changelog is written by the package's authors and
+ * must not be able to restyle a terminal or disguise what a line says.
+ */
+const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+
+/** Removes characters that could restyle a terminal or disguise text. */
+export function sanitize(text: string): string {
+  return text.replace(UNSAFE, '');
+}
 
 /** The changelog file in a package folder, if it ships one. */
 export function findChangelog(packageRoot: string): string | undefined {
@@ -47,7 +58,7 @@ export function findChangelog(packageRoot: string): string | undefined {
 
 /** Splits a changelog into one entry per version heading, in file order. */
 export function parseChangelog(text: string): ChangelogEntry[] {
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r?\n/).map(sanitize);
   const entries: { version: string; lines: string[] }[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = (lines[i] ?? '').trim();
