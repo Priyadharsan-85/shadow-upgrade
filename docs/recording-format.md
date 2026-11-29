@@ -39,10 +39,36 @@ other tools.
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when arguments contain functions or promises; `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested inside an argument, a callback called more than 1000 times or returning a promise); `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
+| `callbacks` | Present when an argument is a callback (see below) |
+
+### Callbacks
+
+A function the app passes directly as an argument, like the `fn` in
+`sortBy(orders, fn)`, is stored as `{ "$t": "callback", "id": n }`. Entry `n`
+of `callbacks` lists every time the library called it while the call was
+running: the arguments it passed (encoded with small limits, because they only
+identify the question) and what the callback returned or threw:
+
+```json
+"args": [{ "$t": "array", "v": [ ... ] }, { "$t": "callback", "id": 0 }],
+"callbacks": [
+  {
+    "calls": [
+      { "args": [{ "$t": "object", "v": { "id": "b", "at": 1796169600000 } }], "outcome": { "kind": "return", "value": 1796169600000 } },
+      { "args": [{ "$t": "object", "v": { "id": "a", "at": 1796083200000 } }], "outcome": { "kind": "return", "value": 1796083200000 } }
+    ]
+  }
+]
+```
+
+Replay passes a stand-in that gives the library the recorded answer for the
+same arguments. When the version under test asks something that was never
+recorded, the call is skipped as "not replayed". Functions nested inside other
+arguments (`{ transform: fn }`) are still not replayable.
 
 ### Property reads
 
@@ -97,6 +123,7 @@ else is an object with a `$t` tag:
 | `bytes` | `{ "$t": "bytes", "cls": "Buffer", "v": "<base64>" }` |
 | `live` | `{ "$t": "live", "id": 2 }`: the library object returned by call 2 |
 | `cycle` | `{ "$t": "cycle", "up": 1 }`: reference to an enclosing container |
+| `callback` | `{ "$t": "callback", "id": 0 }`: a function the app passed as an argument; its answers are in `callbacks[0]` |
 | `function`, `promise` | Cannot be rebuilt; the call is not replayable |
 | `redacted`, `accessor`, `truncated` | Data intentionally not stored |
 
