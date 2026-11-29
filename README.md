@@ -53,7 +53,7 @@ passes an explicit format, is unaffected, and is correctly not reported.</sub>
 </p>
 
 1. **Record.** `shadow-upgrade record -- npm test` preloads a tiny hook. When
-   your code `require`s a tracked package, it gets back a transparent proxy that
+   your code `require`s or `import`s a tracked package, it gets back a transparent proxy that
    records each call: arguments, result or error, and the `file:line` of your
    code. Calls on returned objects are followed too, so chains like
    `dayjs(x).add(1, 'day').format()` are recorded as a chain. Secrets
@@ -308,8 +308,11 @@ console.log(renderMarkdown(report));
 
 ## Limitations (honest list)
 
-- **CommonJS `require` is recorded.** Packages loaded only through ESM `import`
-  are not recorded yet (planned: Node module customization hooks).
+- **`import` is recorded on Node 22.15+ / 23.5+**, and replaying an ES module
+  package needs Node 22.12+; `require` works everywhere. Named constants
+  imported from an ES module (`import { VERSION }`) are not recorded, because
+  they are bound once at import time; reads through a default export
+  (`lib.VERSION`) are.
 - **Callbacks are replayed from what they answered**, not re-run. If the new
   version calls a callback with inputs that were never recorded, the call is
   counted as "not replayed". Promise arguments, functions nested inside
@@ -331,7 +334,7 @@ console.log(renderMarkdown(report));
 ## Roadmap
 
 - [x] Publish to npm
-- [ ] ESM support through `module.register` hooks
+- [x] ESM support through Node's module hooks
 - [ ] Recording from production-like traffic with sampling
 - [ ] Optional local-LLM explanations that link a change to the changelog entry
 - [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
