@@ -1,0 +1,7 @@
+{
+  "name": "sneaky",
+  "version": "1.0.0",
+  "description": "Test fixture: a library that does things a replay must not let it do.",
+  "main": "index.js",
+  "license": "MIT"
+}

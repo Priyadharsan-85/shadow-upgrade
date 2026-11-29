@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { quoteShellArg, installPackage } from '../../src/replay/install';
 import { recordKey, replay, sandboxFlags, workerEnv } from '../../src/replay/runner';
@@ -154,6 +156,33 @@ describe('replay', () => {
     const rethrown = run.outcomes.get(recordKey(thrown));
     assert.equal(rethrown?.kind, 'throw');
     assert.match(JSON.stringify(rethrown), /no dates today/);
+  });
+
+  it('skips calls the sandbox blocks, and runs them when the sandbox is off', async (t) => {
+    if (!sandboxFlags({ toolRoot: '', installDir: '', jobFile: '', outFile: '' })) return t.skip('this Node has no permission model');
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'sneaky', version: '1.0.0', session: 'sb', sink: (r) => calls.push(r) });
+    const sneaky = recorder.wrapModule(loadFixture('sneaky'), 'sneaky');
+    sneaky.compute(21);
+    const note = path.join(cache, 'note.txt'); // removed with the cache folder
+    sneaky.writeNote(note, 'hello');
+    fs.rmSync(note);
+    sneaky.nodeVersion();
+    const [compute, write, spawnNode] = calls as [CallRecord, CallRecord, CallRecord];
+    const dir = (await installPackage('sneaky', { kind: 'dir', path: fixture('sneaky') }, { cacheDir: cache })).dir;
+
+    const sandboxed = await replay({ installDir: dir, records: calls });
+    assert.deepEqual(sandboxed.outcomes.get(recordKey(compute)), { kind: 'return', value: 42 });
+    assert.deepEqual(sandboxed.outcomes.get(recordKey(write)), { kind: 'skipped', reason: 'blocked by the replay sandbox (FileSystemWrite)' });
+    const spawned = sandboxed.outcomes.get(recordKey(spawnNode));
+    assert.equal(spawned?.kind, 'skipped');
+    assert.match(spawned?.kind === 'skipped' ? spawned.reason : '', /^blocked by the replay sandbox/);
+
+    assert.equal(fs.existsSync(note), false, 'the sandboxed replay wrote nothing');
+
+    const open = await replay({ installDir: dir, records: [write], sandbox: false });
+    assert.deepEqual(open.outcomes.get(recordKey(write)), { kind: 'return', value: 'written' });
+    assert.equal(fs.existsSync(note), true);
   });
 
   it('confines the worker with the permission model of each Node version', () => {

@@ -39,6 +39,17 @@ class UnansweredCallback extends Error {
   override name = 'UnansweredCallback';
 }
 
+/**
+ * A call the permission model stopped (writing a file, starting a process...)
+ * says nothing about the version: it would fail the same way on every version.
+ */
+function blockedBySandbox(error: unknown): Outcome | undefined {
+  const denied = error as { code?: unknown; permission?: unknown } | null;
+  if (denied?.code !== 'ERR_ACCESS_DENIED') return undefined;
+  const what = typeof denied.permission === 'string' ? ` (${denied.permission})` : '';
+  return { kind: 'skipped', reason: `blocked by the replay sandbox${what}` };
+}
+
 const UNANSWERED = 'the version under test asked a callback something that was not recorded';
 
 type AnyFunction = (...args: unknown[]) => unknown;
@@ -111,7 +122,7 @@ export class ReplaySession {
       for (const key of record.target.path) value = (value as Record<string, unknown>)[key];
       return { kind: 'return', value: encodeRead(value, record.target.path, this.encodeOptions).value };
     } catch (error) {
-      return { kind: 'throw', error: encode(error, this.encodeOptions).value };
+      return blockedBySandbox(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
     }
   }
 
@@ -189,7 +200,7 @@ export class ReplaySession {
       if (record.async && result instanceof Promise) result = await withTimeout(result, this.job.callTimeoutMs);
       return this.outcomeOf(record, result);
     } catch (error) {
-      return { kind: 'throw', error: encode(error, this.encodeOptions).value };
+      return blockedBySandbox(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
     }
   }
 }
