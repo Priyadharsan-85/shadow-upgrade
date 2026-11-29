@@ -19,6 +19,8 @@ export interface EncodeOptions {
   redactor?: Redactor;
   /** Returns the call id of a live library object, if the value is one. */
   liveRef?: (value: object) => number | undefined;
+  /** Returns the callback index of an app function whose calls are being recorded. */
+  callbackRef?: (fn: object) => number | undefined;
 }
 
 export interface EncodeFlags {
@@ -76,6 +78,8 @@ class Encoder {
       case 'function': {
         const id = this.options.liveRef?.(value);
         if (id !== undefined) return { $t: 'live', id };
+        const callback = this.options.callbackRef?.(value);
+        if (callback !== undefined) return { $t: 'callback', id: callback };
         this.flags.opaque = true;
         return { $t: 'function', name: value.name };
       }
