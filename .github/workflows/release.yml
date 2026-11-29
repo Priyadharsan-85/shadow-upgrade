@@ -49,6 +49,9 @@ jobs:
       # runs, so dist/ has to exist already.
       - run: npm run build
 
+      # Refuse to publish a tarball with missing entry points or a CLI that does not run.
+      - run: npm run check:package
+
       # prepublishOnly cleans, builds and runs the full test suite first.
       - name: Publish
         run: |
