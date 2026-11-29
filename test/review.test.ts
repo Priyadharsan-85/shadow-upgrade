@@ -121,6 +121,34 @@ describe('review', () => {
     assert.equal((await run(['--fail-on', 'changed'], { dayjs: 'unknown', ms: 'safe' })).code, 1);
   });
 
+  it('fails when any upgrade reaches the --fail-on level', async () => {
+    const cases: [Record<string, Verdict>, string, number][] = [
+      [{ dayjs: 'safe', ms: 'safe' }, 'breaking', 0],
+      [{ dayjs: 'review', ms: 'safe' }, 'breaking', 0],
+      [{ dayjs: 'review', ms: 'safe' }, 'changed', 1],
+      [{ dayjs: 'safe', ms: 'breaking' }, 'breaking', 1],
+      [{ dayjs: 'safe', ms: 'breaking' }, 'never', 0],
+    ];
+    for (const [outcomes, failOn, expected] of cases) {
+      const result = await run(['--fail-on', failOn], outcomes);
+      assert.equal(result.code, expected, `${JSON.stringify(outcomes)} with --fail-on ${failOn}`);
+    }
+  });
+
+  it('writes JSON with the upgrades, the unrecorded ones and each result', async () => {
+    const result = await run(['--format', 'json'], { dayjs: 'review', ms: new Error('install failed') });
+    const json = JSON.parse(result.stdout) as {
+      changes: { name: string }[];
+      unrecorded: { name: string }[];
+      results: { pkg?: string; verdict?: string; name?: string; error?: string }[];
+    };
+    assert.deepEqual(json.changes.map((change) => change.name), ['dayjs', 'lodash', 'ms']);
+    assert.deepEqual(json.unrecorded.map((change) => change.name), ['lodash']);
+    assert.equal(json.results[0]?.pkg, 'dayjs');
+    assert.equal(json.results[0]?.verdict, 'review');
+    assert.deepEqual(json.results[1], { name: 'ms', from: '2.0.0', to: '2.1.3', error: 'install failed' });
+  });
+
   it('says so when no upgraded dependency has recordings', async () => {
     const result = await run(['--dir', 'no-recordings-here'], {});
     assert.equal(result.code, 0, result.stderr);
