@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import type { AnalyzeOptions, Report, Verdict } from '../src/analyze';
+import { reviewCommand } from '../src/cli/commands/review';
+import type { CliContext } from '../src/cli/context';
+import { removeDir, tempDir } from './helpers';
+
+/** A report as analyze() would return it, with only what review uses. */
+function reportFor(options: AnalyzeOptions, verdict: Verdict): Report {
+  const to = options.to.kind === 'npm' ? options.to.spec : 'local';
+  const from = options.recordedVersion ?? '?';
+  return {
+    pkg: options.pkg,
+    recordedVersion: from,
+    from: { version: from, source: from },
+    to: { version: to, source: to },
+    verdict,
+    totals: { recorded: 1, compared: verdict === 'unknown' ? 0 : 1, same: verdict === 'safe' ? 1 : 0, changed: verdict === 'review' || verdict === 'breaking' ? 1 : 0, minor: 0, noise: 0, unstable: verdict === 'unknown' ? 1 : 0, skipped: 0, unreachable: 0 },
+    groups: [],
+    warnings: [],
+    generatedAt: '2026-11-29T00:00:00.000Z',
+    durationMs: 1,
+  };
+}
+
+/** Stands in for analyze(): a verdict, or an error, per package. */
+function fakeAnalyze(outcomes: Record<string, Verdict | Error>) {
+  const calls: AnalyzeOptions[] = [];
+  const analyze = async (options: AnalyzeOptions): Promise<Report> => {
+    calls.push(options);
+    const outcome = outcomes[options.pkg];
+    if (outcome === undefined) throw new Error(`unexpected check of ${options.pkg}`);
+    if (outcome instanceof Error) throw outcome;
+    return reportFor(options, outcome);
+  };
+  return { analyze, calls };
+}
+
+describe('review', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const writeProject = (locked: Record<string, string>) => {
+    const ranges = { dayjs: '^1.11.0', lodash: '^4.17.0', ms: '^2.0.0', 'left-pad': '1.3.0' };
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'app', dependencies: ranges }));
+    const packages = Object.fromEntries(Object.entries(locked).map(([name, version]) => [`node_modules/${name}`, { version }]));
+    fs.writeFileSync(path.join(repo, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages }));
+  };
+  const record = (pkg: string, version: string) => {
+    const dir = path.join(repo, '.shadow', 'recordings', `${pkg}@${version}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const call = { v: 1, id: 1, session: 's', pkg, version, target: { kind: 'export', module: pkg, path: ['f'] }, construct: false, async: false, args: [], outcome: { kind: 'return', value: 1 }, replayable: true, exact: true, time: 0 };
+    fs.writeFileSync(path.join(dir, 's.jsonl'), `${JSON.stringify(call)}\n`);
+  };
+  const run = async (argv: string[], outcomes: Record<string, Verdict | Error>, env: NodeJS.ProcessEnv = {}) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const ctx: CliContext = { cwd: repo, env, color: false, stdout: (t) => out.push(t), stderr: (t) => err.push(t) };
+    const fake = fakeAnalyze(outcomes);
+    const code = await reviewCommand(['--base', 'base', '--head', 'head', ...argv], ctx, { analyze: fake.analyze });
+    return { code, stdout: out.join(''), stderr: err.join(''), calls: fake.calls };
+  };
+
+  before(() => {
+    repo = tempDir('review');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    writeProject({ dayjs: '1.11.10', lodash: '4.17.20', ms: '2.0.0', 'left-pad': '1.3.0' });
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('tag', 'base');
+    // Three upgrades; left-pad stays the same.
+    writeProject({ dayjs: '1.11.13', lodash: '4.17.21', ms: '2.1.3', 'left-pad': '1.3.0' });
+    git('commit', '-q', '-am', 'upgrade');
+    git('tag', 'head');
+    // Recordings exist for dayjs and ms only.
+    record('dayjs', '1.11.10');
+    record('ms', '2.0.0');
+  });
+
+  after(() => removeDir(repo));
+
+  it('checks only upgraded dependencies that have recordings, and lists the rest', async () => {
+    const result = await run([], { dayjs: 'safe', ms: 'safe' });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(
+      result.calls.map((options) => [options.pkg, options.recordedVersion, options.to]),
+      [
+        ['dayjs', '1.11.10', { kind: 'npm', spec: '1.11.13' }],
+        ['ms', '2.0.0', { kind: 'npm', spec: '2.1.3' }],
+      ],
+    );
+    assert.match(result.stderr, /3 upgraded dependencies, 2 with recordings/);
+    assert.match(result.stdout, /<details><summary>1 upgraded dependency has no recordings<\/summary>/);
+    assert.match(result.stdout, /- `lodash` 4\.17\.20 → 4\.17\.21/);
+    assert.doesNotMatch(result.stdout, /left-pad/);
+  });
+
+  it('says so when no upgraded dependency has recordings', async () => {
+    const result = await run(['--dir', 'no-recordings-here'], {});
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(result.calls, []);
+    assert.match(result.stdout, /No upgraded dependency has recordings, so nothing was replayed\./);
+    assert.match(result.stdout, /3 upgraded dependencies have no recordings/);
+  });
+});
