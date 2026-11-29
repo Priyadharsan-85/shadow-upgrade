@@ -1,5 +1,7 @@
+import { memberName, readChangelog, relatedLines, type Changelog, type RelatedLine } from './changelog';
 import { compareSeverity, diffOutcomes, maxSeverity, typeOf, type DiffEntry, type Severity } from './diff/diff';
 import { partitionNoise } from './diff/noise';
+import { packageDir } from './pkg';
 import { preview, previewArgs, previewOutcome } from './preview';
 import { loadRecordings } from './recordings';
 import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
@@ -55,6 +57,8 @@ export interface ChangeGroup {
   callsites: Array<{ site: string; calls: number }>;
   examples: ChangeExample[];
   diffs: DiffEntry[];
+  /** Lines of the new version's changelog that mention this function or value. */
+  related?: RelatedLine[];
 }
 
 export interface Totals {
@@ -80,6 +84,11 @@ export interface Report {
   totals: Totals;
   groups: ChangeGroup[];
   warnings: string[];
+  /**
+   * What the package's own changelog says between the two versions, when it
+   * ships one and changes were found. Read from the installed files only.
+   */
+  changelog?: Changelog;
   generatedAt: string;
   durationMs: number;
 }
@@ -345,6 +354,12 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
   const verdicts = loaded.records.map((record) => classify(record, replays, label(record), { now, floatTolerance: options.floatTolerance }));
   const groups = groupChanges(verdicts, options.maxExamples, makeCallRenderer(loaded.records));
   const totals = totalsOf(verdicts);
+  const changelog = groups.length > 0 ? readChangelog(packageDir(toInstall.dir, options.pkg), fromInstall.version, toInstall.version) : undefined;
+  for (const group of groups) {
+    const name = memberName(group.label, options.pkg);
+    const related = name ? relatedLines(changelog, [name]) : [];
+    if (related.length > 0) group.related = related;
+  }
   return {
     pkg: options.pkg,
     recordedVersion: loaded.version,
@@ -354,6 +369,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
     totals,
     groups,
     warnings: [...new Set(warnings)],
+    ...(changelog ? { changelog } : {}),
     generatedAt: new Date(now).toISOString(),
     durationMs: Date.now() - started,
     verdicts,
