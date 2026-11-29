@@ -26,3 +26,9 @@ within a few days.
   needs it.
 - **Do not record packages with side effects** (email, payments, databases):
   replaying them repeats the side effect.
+- **`--explain` stays on your machine.** It talks only to a model at a
+  loopback address (`localhost`, `127.0.0.1`, `::1`) and refuses anything else
+  before it runs. It sends each change's label, summary, one recorded example
+  (after redaction) and the related changelog lines, never source code. The
+  model's answer can be influenced by text in a package's changelog, so it is
+  labelled as a guess and shown only as code in pull request comments.
