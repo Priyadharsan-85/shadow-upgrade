@@ -41,7 +41,9 @@ the built-in `node:test` runner. Run one file with
 2. Create a GitHub release with the tag `v<x.y.z>` on `main`, using the
    changelog section as the notes.
 3. The [Release workflow](.github/workflows/release.yml) checks that the tag
-   matches `package.json`, runs the tests, publishes to npm with provenance,
+   matches `package.json`, checks the packed tarball (`npm run check:package`,
+   which you can also run locally after `npm run build`), runs the tests,
+   publishes to npm with provenance,
    and moves the `v<major>` tag that Action users follow. Mark the release as a
    pre-release to publish under the npm `next` tag and leave `v<major>` alone.
 
