@@ -131,6 +131,8 @@ class Decoder {
         throw new DecodeError(`Cannot reconstruct function "${value.name || 'anonymous'}"`);
       case 'promise':
         throw new DecodeError('Cannot reconstruct a promise');
+      case 'callback':
+        throw new DecodeError(`No recorded answers for callback #${value.id}`);
       default: {
         const unknownTag: never = value;
         throw new DecodeError(`Unknown encoded tag: ${JSON.stringify(unknownTag)}`);

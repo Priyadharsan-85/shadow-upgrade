@@ -27,7 +27,9 @@ export type Tagged =
   | { $t: 'redacted' }
   | { $t: 'promise' }
   /** A reference to a library object returned by an earlier recorded call. */
-  | { $t: 'live'; id: number };
+  | { $t: 'live'; id: number }
+  /** A function the app passed as an argument: entry `id` of the record's `callbacks`. */
+  | { $t: 'callback'; id: number };
 
 export type TagName = Tagged['$t'];
 
@@ -42,6 +44,19 @@ export type Outcome =
    */
   | { kind: 'handle'; cls: string; snapshot?: Encoded }
   | { kind: 'skipped'; reason: string };
+
+/** One time the library called a callback, while the recorded call was running. */
+export interface CallbackInvocation {
+  /** The arguments the library passed, encoded with snapshot limits. */
+  args: Encoded[];
+  /** What the callback returned to the library, or threw. */
+  outcome: Extract<Outcome, { kind: 'return' } | { kind: 'throw' }>;
+}
+
+/** Everything one callback argument did during a call, in order. */
+export interface CallbackLog {
+  calls: CallbackInvocation[];
+}
 
 /** Which function was called. */
 export type Target =
@@ -72,6 +87,11 @@ export interface CallRecord {
   /** True when the call returned a native Promise that was awaited by the recorder. */
   async: boolean;
   args: Encoded[];
+  /**
+   * For each `{ $t: 'callback' }` argument, what the library called it with and
+   * what it returned. Replay answers the same questions with the same answers.
+   */
+  callbacks?: CallbackLog[];
   outcome: Outcome;
   /** False when the arguments cannot be reconstructed (callbacks, promises...). */
   replayable: boolean;

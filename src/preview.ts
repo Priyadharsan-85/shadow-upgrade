@@ -57,6 +57,8 @@ function render(value: Encoded | undefined, depth: number): string {
       return 'Promise';
     case 'live':
       return `<object from call #${value.id}>`;
+    case 'callback':
+      return 'callback';
   }
 }
 
