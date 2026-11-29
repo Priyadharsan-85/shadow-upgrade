@@ -12,8 +12,17 @@ within a few days.
   formats and sensitive keys are redacted, but redaction is pattern-based. Review
   `.shadow/` before committing it, and add your own keys with `--redact-keys`.
 - **Replay runs package code.** The versions are installed with
-  `--ignore-scripts` and run in a separate process with a minimal environment,
-  but that process is not a security sandbox. Only check packages you would
-  install anyway.
+  `--ignore-scripts` and run in a separate process with a minimal environment.
+  On Node 22.13 or newer (23.5+), that process also runs under Node's
+  permission model: it may read only shadow-upgrade itself, the package under
+  test and its job file, and write only its output file. Writing other files,
+  starting processes or worker threads and loading native addons are blocked,
+  and such calls are reported as "not replayed".
+- **The permission model is not a complete sandbox.** It does not restrict
+  network access, and a library that catches the blocked operation and carries
+  on can behave differently than in your app. On older Node versions replay is
+  not confined at all (the report says so). Only check packages you would
+  install anyway, and use `--no-sandbox` only for a library you trust that
+  needs it.
 - **Do not record packages with side effects** (email, payments, databases):
   replaying them repeats the side effect.
