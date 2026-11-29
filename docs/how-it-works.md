@@ -82,6 +82,12 @@ sandbox folder with `npm install --ignore-scripts`, or copies a local folder
 
 - the environment contains only what Node needs (`PATH`, temp folders, locale),
   plus the recorded `TZ`. No secrets, no `NODE_OPTIONS`.
+- on Node 22.13+ / 23.5+ it runs with `--permission`: it may read only
+  shadow-upgrade, the package under test and its job file, and write only its
+  output file. The worker is given real paths (no symlinks), because following
+  a symlink such as macOS's `/var` would itself be a blocked read. A call that
+  hits the sandbox (`ERR_ACCESS_DENIED`) is skipped, since it would fail the same
+  way on every version. `--no-sandbox` turns this off.
 - the whole process has a hard timeout, and each async call has its own.
 - results are written in batches, so a crash keeps the finished calls.
 
