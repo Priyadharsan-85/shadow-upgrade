@@ -21,6 +21,8 @@ Options:
                             "changed" also fails when nothing could be verified
       --timeout <seconds>   Limit per replay process (default: 120)
       --cache-dir <folder>  Where package sandboxes are kept
+      --no-sandbox          Let replayed code write files and start processes
+                            (only for libraries that need it; see SECURITY.md)
 
 Examples:
   shadow-upgrade check dayjs --to 2.0.0
@@ -41,6 +43,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     'fail-on': { type: 'string' },
     timeout: { type: 'string' },
     'cache-dir': { type: 'string' },
+    'no-sandbox': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   });
   if (values.help) {
@@ -65,6 +68,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     ...(from ? { from } : {}),
     ...(values.recorded ? { recordedVersion: values.recorded } : {}),
     ...(values['cache-dir'] ? { install: { cacheDir: recordingsDir(ctx.cwd, values['cache-dir']) } } : {}),
+    ...(values['no-sandbox'] ? { sandbox: false } : {}),
     ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
   });
 

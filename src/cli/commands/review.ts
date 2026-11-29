@@ -20,6 +20,8 @@ Options:
                             "changed" also fails when an upgrade could not be verified
       --timeout <seconds>   Limit per replay process (default: 120)
       --cache-dir <folder>  Where package sandboxes are kept
+      --no-sandbox          Let replayed code write files and start processes
+                            (only for libraries that need it; see SECURITY.md)
 `;
 
 interface Checked {
@@ -70,6 +72,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     'fail-on': { type: 'string' },
     timeout: { type: 'string' },
     'cache-dir': { type: 'string' },
+    'no-sandbox': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   });
   if (values.help) {
@@ -100,6 +103,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
         to: { kind: 'npm', spec: change.to },
         ...(versions.includes(change.from) ? { recordedVersion: change.from } : {}),
         ...(values['cache-dir'] ? { install: { cacheDir: recordingsDir(ctx.cwd, values['cache-dir']) } } : {}),
+        ...(values['no-sandbox'] ? { sandbox: false } : {}),
         ...(timeout ? { timeoutMs: timeout * 1000 } : {}),
       });
       checked.push({ change, report });
