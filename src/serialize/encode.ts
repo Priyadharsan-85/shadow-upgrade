@@ -7,6 +7,14 @@ export interface Redactor {
   value(text: string): boolean;
 }
 
+/**
+ * Limits for the arguments the library passes to a callback. They only have to
+ * identify the invocation at replay, and libraries often pass the whole
+ * collection on every call, so they are kept small. Recorder and replay must
+ * use the same limits.
+ */
+export const CALLBACK_ARG_LIMITS = { maxDepth: 4, maxItems: 50, maxString: 2000 } as const;
+
 export interface EncodeOptions {
   /** Maximum nesting depth before values are replaced by `truncated`. */
   maxDepth?: number;

@@ -23,7 +23,26 @@ class EasyDate {
 }
 
 function makeLibrary() {
+  const listeners: unknown[] = [];
+  let saved: (() => unknown) | undefined;
   const lib = Object.assign((ms: number) => new EasyDate(ms), {
+    on(fn: () => unknown): void {
+      listeners.push(fn);
+    },
+    off(fn: () => unknown): boolean {
+      const at = listeners.indexOf(fn);
+      if (at >= 0) listeners.splice(at, 1);
+      return at >= 0;
+    },
+    describe(fn: (...args: never[]) => unknown): string {
+      return `${fn.name}/${fn.length}`;
+    },
+    keep(fn: () => unknown): void {
+      saved = fn;
+    },
+    runKept(): unknown {
+      return saved?.();
+    },
     EasyDate,
     format: (ms: number) => new EasyDate(ms).format(),
     parse(text: string): number {
@@ -130,20 +149,74 @@ describe('Recorder', () => {
     assert.deepEqual((records[0] as CallRecord).outcome, { kind: 'return', value: 42 });
   });
 
-  it('marks calls with callbacks as not replayable and skips nested library calls', () => {
+  it('logs what callbacks were asked and answered, and skips nested library calls', () => {
     const { lib, records } = setup();
     assert.deepEqual(
       lib.map([1, 2], (n) => lib.utils.pad(n)),
       ['01', '02'],
     );
     assert.equal(records.length, 1, 'calls made inside the library call are not recorded');
-    assert.equal((records[0] as CallRecord).replayable, false);
+    const map = records[0] as CallRecord;
+    assert.equal(map.replayable, true);
+    assert.deepEqual(map.args, [{ $t: 'array', v: [1, 2] }, { $t: 'callback', id: 0 }]);
+    const list = { $t: 'array', v: [1, 2] };
+    assert.deepEqual(map.callbacks, [
+      {
+        calls: [
+          { args: [1, 0, list], outcome: { kind: 'return', value: '01' } },
+          { args: [2, 1, list], outcome: { kind: 'return', value: '02' } },
+        ],
+      },
+    ]);
     assert.equal(lib.utils.pad(3), '03');
     assert.deepEqual((records[1] as CallRecord).target.kind === 'export' && (records[1] as CallRecord).target, {
       kind: 'export',
       module: 'easydate',
       path: ['utils', 'pad'],
     });
+  });
+
+  it('gives the library the same function every time, so identity checks still work', () => {
+    const { lib } = setup();
+    const handler = () => 'clicked';
+    lib.on(handler);
+    assert.equal(lib.off(handler), true, 'off() finds the handler on() stored');
+    assert.equal(lib.describe(function named(_a: never, _b: never) {}), 'named/2', 'name and length are kept');
+  });
+
+  it('logs only invocations made while the call runs', () => {
+    const { lib, records } = setup();
+    lib.keep(() => 'answer');
+    assert.equal(lib.runKept(), 'answer');
+    assert.deepEqual((records[0] as CallRecord).callbacks, [{ calls: [] }]);
+  });
+
+  it('logs callbacks that throw', () => {
+    const { lib, records } = setup();
+    assert.throws(() =>
+      lib.map([1], () => {
+        throw new RangeError('no');
+      }),
+    );
+    const [invocation] = (records[0] as CallRecord).callbacks?.[0]?.calls ?? [];
+    assert.equal(invocation?.outcome.kind, 'throw');
+  });
+
+  it('gives up on callbacks it cannot answer for at replay', () => {
+    const { lib, records } = setup();
+    lib.map(Array.from({ length: 1001 }, (_, i) => i), (n) => n);
+    lib.map([1], async (n) => n);
+    assert.equal((records[0] as CallRecord).replayable, false);
+    assert.match((records[0] as CallRecord).reason ?? '', /more than 1000 times/);
+    assert.equal((records[1] as CallRecord).replayable, false);
+    assert.match((records[1] as CallRecord).reason ?? '', /returned a function or promise/);
+  });
+
+  it('passes library functions back as themselves, not as callbacks', () => {
+    const { lib, records } = setup();
+    assert.deepEqual(lib.map([3], lib.utils.pad), ['03']);
+    assert.equal((records[0] as CallRecord).callbacks, undefined);
+    assert.equal((records[0] as CallRecord).replayable, false, 'a library function cannot be stored');
   });
 
   it('deduplicates identical calls from the same line', () => {
