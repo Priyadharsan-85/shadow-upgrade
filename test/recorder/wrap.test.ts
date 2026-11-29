@@ -37,6 +37,8 @@ function makeLibrary() {
       return items.map(fn);
     },
     settings: { user: 'priya', password: 'hunter2' },
+    DEFAULT_FORMAT: 'DD/MM/YYYY',
+    limits: Object.freeze({ maxDays: 3650 }),
     utils: {
       pad(n: number): string {
         return String(n).padStart(2, '0');
@@ -184,6 +186,40 @@ describe('Recorder', () => {
     lib.format(0);
     lib(0).format();
     assert.equal(records.length, 3);
+  });
+
+  it('records values the app reads from the exports', () => {
+    const { lib, records } = setup();
+    for (let i = 0; i < 3; i++) assert.equal(lib.DEFAULT_FORMAT, 'DD/MM/YYYY'); // one line: stored once
+    assert.equal(lib.settings.user, 'priya');
+    assert.equal(lib.limits.maxDays, 3650);
+    assert.deepEqual(
+      records.map((r) => [r.read, r.target, r.args, r.outcome]),
+      [
+        [true, { kind: 'export', module: 'easydate', path: ['DEFAULT_FORMAT'] }, [], { kind: 'return', value: 'DD/MM/YYYY' }],
+        [true, { kind: 'export', module: 'easydate', path: ['settings', 'user'] }, [], { kind: 'return', value: 'priya' }],
+        [true, { kind: 'export', module: 'easydate', path: ['limits', 'maxDays'] }, [], { kind: 'return', value: 3650 }],
+      ],
+    );
+    assert.ok(records.every((r) => r.replayable && r.exact && r.callsite));
+  });
+
+  it('redacts secrets that are read', () => {
+    const { lib, records } = setup();
+    assert.equal(lib.settings.password, 'hunter2', 'the app still gets the real value');
+    assert.deepEqual((records[0] as CallRecord).outcome, { kind: 'return', value: { $t: 'redacted' } });
+  });
+
+  it('does not record functions, missing properties or interop probes', () => {
+    const { lib, records } = setup();
+    void lib.format;
+    void lib.utils;
+    void (lib as unknown as Record<string, unknown>).missing;
+    void (lib as unknown as Record<string, unknown>).then;
+    void (lib as unknown as Record<string, unknown>).__esModule;
+    void lib.name;
+    void lib.length;
+    assert.deepEqual(records, []);
   });
 
   it('marks redacted arguments as inexact', () => {
