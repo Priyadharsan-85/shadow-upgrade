@@ -121,7 +121,9 @@ describe('changelog in reports', () => {
 
   it('shows what the changelog says about each change, as code only', () => {
     const md = renderMarkdown(withChangelog);
-    assert.match(md, /- \*\*The changelog says:\*\*\n {2}- 3\.0\.0: `format\(\) changed, thanks @octocat <img src="https:\/\/example\.com\/pixel\.png"> \[docs\]\(https:\/\/example\.com\) ''''' done`/);
+    // Six backticks around a run of five: the line stays code, word for word.
+    const ticks = '``````';
+    assert.ok(md.includes(`- **The changelog says:**\n  - 3.0.0: ${ticks} ${hostile} ${ticks}`), md);
   });
 
   it('puts the whole range in a collapsed block whose fence the text cannot close', () => {
