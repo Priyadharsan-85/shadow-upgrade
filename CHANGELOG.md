@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `--explain` on `check` and `review` asks a model running on your machine
+  (Ollama) for a one-line guess at what each change means, from the report and
+  the package's changelog. Off by default; only `localhost` addresses are
+  accepted, and source code is never sent. The answer is labelled as a guess
+  and shown only as code in pull request comments. (#13)
+
 ## 0.5.0 (2026-11-29)
 
 - Reports quote the new version's own changelog: each change is shown with
