@@ -37,6 +37,12 @@ Important details:
 - **Identical calls from the same line with identical results are stored once.**
 - **Arguments are encoded before the call**, so a library that mutates its
   arguments cannot change the recording.
+- **Callbacks are logged, not stored.** A function the app passes as an
+  argument reaches the library as a stable Proxy (the same one every time, so
+  `on(fn)` / `off(fn)` still match). While the call runs, each time the library
+  calls it is logged in `callbacks`: the arguments and what the app's function
+  returned. Replay passes a stand-in that answers from that log, and skips the
+  call if the new version asks something new.
 
 ### Encoding values
 

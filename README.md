@@ -75,7 +75,7 @@ passes an explicit format, is unaffected, and is correctly not reported.</sub>
 ```mermaid
 flowchart TD
     A([recorded call]) --> B{replayable?}
-    B -- "no: callback or promise argument" --> S[not replayed]
+    B -- "no: promise argument or async callback" --> S[not replayed]
     B -- yes --> C{old run A equals old run B?}
     C -- no --> U[unstable: ignored]
     C -- yes --> E{"recorded exactly, but the old run<br/>no longer matches the recording?"}
@@ -310,8 +310,10 @@ console.log(renderMarkdown(report));
 
 - **CommonJS `require` is recorded.** Packages loaded only through ESM `import`
   are not recorded yet (planned: Node module customization hooks).
-- **Calls with callbacks or promises as arguments are not replayed** (for
-  example `_.map(list, fn)`); they are counted as "not replayed".
+- **Callbacks are replayed from what they answered**, not re-run. If the new
+  version calls a callback with inputs that were never recorded, the call is
+  counted as "not replayed". Promise arguments, functions nested inside
+  other arguments (`{ transform: fn }`) and async callbacks are not replayed.
 - **Side effects are not sandboxed beyond a separate process.** Replay works best
   for libraries that compute things: dates, formatting, parsing, validation,
   math, URLs, serialization. Do not record packages that send email or write to
