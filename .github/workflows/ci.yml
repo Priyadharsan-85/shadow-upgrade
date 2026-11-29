@@ -29,6 +29,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - name: Check the npm package
+        run: npm run check:package
 
   action:
     name: GitHub Action end to end
