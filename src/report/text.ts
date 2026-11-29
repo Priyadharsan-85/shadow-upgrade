@@ -47,6 +47,10 @@ export function renderText(report: Report, options: TextOptions = {}): string {
     const severity = SEVERITY[group.severity];
     lines.push(`  ${paint(severity.style, severity.mark)} ${paint('bold', group.label)}  ${paint(severity.style, group.severity)}  ${paint('gray', `(${group.calls} call${group.calls === 1 ? '' : 's'})`)}`);
     lines.push(`    ${group.summary}`);
+    for (const related of group.related ?? []) {
+      const line = related.line.length > 140 ? `${related.line.slice(0, 139)}…` : related.line;
+      lines.push(paint('blue', `    changelog ${related.version}: ${line}`));
+    }
     for (const site of group.callsites.slice(0, 3)) lines.push(paint('gray', `    at ${site.site}${site.calls > 1 ? ` (${site.calls}×)` : ''}`));
     const example = group.examples[0];
     if (example) {

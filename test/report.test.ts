@@ -108,3 +108,35 @@ describe('json report', () => {
     assert.equal(parsed.verdicts, undefined);
   });
 });
+
+describe('changelog in reports', () => {
+  const hostile = 'format() changed, thanks @octocat <img src="https://example.com/pixel.png"> [docs](https://example.com) ````` done';
+  const withChangelog: Report = {
+    ...report,
+    groups: report.groups.map((group) =>
+      group.label === 'easydate.format()' ? { ...group, related: [{ version: '3.0.0', line: hostile }] } : group,
+    ),
+    changelog: { file: 'CHANGELOG.md', entries: [{ version: '3.0.0', text: `- ${hostile}\n- parse() throws` }, { version: '2.5.0', text: '- nextBusinessDay()' }] },
+  };
+
+  it('shows what the changelog says about each change, as code only', () => {
+    const md = renderMarkdown(withChangelog);
+    assert.match(md, /- \*\*The changelog says:\*\*\n {2}- 3\.0\.0: `format\(\) changed, thanks @octocat <img src="https:\/\/example\.com\/pixel\.png"> \[docs\]\(https:\/\/example\.com\) ''''' done`/);
+  });
+
+  it('puts the whole range in a collapsed block whose fence the text cannot close', () => {
+    const md = renderMarkdown(withChangelog);
+    assert.match(md, /<details><summary>What CHANGELOG\.md says from 2\.0\.0 to 3\.0\.0<\/summary>\n\n``````text\n3\.0\.0\n- format\(\) changed/);
+    assert.match(md, /- parse\(\) throws\n\n2\.5\.0\n- nextBusinessDay\(\)\n``````\n/, 'a six-backtick fence around a five-backtick run');
+  });
+
+  it('shows the related lines in the terminal', () => {
+    assert.match(renderText(withChangelog), /easydate\.format\(\).*\n.*\n {4}changelog 3\.0\.0: format\(\) changed/);
+  });
+
+  it('keeps the changelog in the JSON output', () => {
+    const parsed = JSON.parse(renderJson({ ...withChangelog, verdicts: [] }));
+    assert.equal(parsed.changelog.entries.length, 2);
+    assert.equal(parsed.groups[1].related[0].version, '3.0.0');
+  });
+});
