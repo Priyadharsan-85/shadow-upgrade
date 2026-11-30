@@ -67,7 +67,8 @@ Important details:
   state; objects with getters or over 100 keys are passed as they are), so the
   app's own object is never changed. While the call runs, each time the library
   calls it is logged in `callbacks`: the arguments and what the app's function
-  returned. Replay passes a stand-in that answers from that log. If the new
+  returned (for a callback that returns a promise, how that promise settled,
+  marked `async`). Replay passes a stand-in that answers from that log. If the new
   version asks something that was never recorded, the stand-in throws, and the
   skipped outcome records which callback was asked and with what arguments.
   When the old version answered everything, `classify` turns that into a
