@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `--format json --calls` lists, for every call, the call as text and what it
+  returned or threw on the old version (`before`) and the new one (`after`),
+  so any verdict can be checked by eye. (#36)
+
 ## 0.6.0 (2026-11-30)
 
 - `--explain` on `check` and `review` asks a model running on your machine
