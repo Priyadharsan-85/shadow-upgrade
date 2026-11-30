@@ -147,7 +147,7 @@ export function makeLabeler(records: readonly CallRecord[]): (record: CallRecord
       const parent = byKey.get(recordKey({ session: record.session, id: record.target.parent }));
       const parentLabel = parent && depth < 4 ? label(parent, depth + 1) : '…';
       const member = record.target.path.length > 0 ? `.${record.target.path.join('.')}` : '';
-      text = record.construct ? `new (${parentLabel}${member})()` : `${parentLabel}${member}()`;
+      text = record.read ? `${parentLabel}${member}` : record.construct ? `new (${parentLabel}${member})()` : `${parentLabel}${member}()`;
     }
     memo.set(key, text);
     return text;
