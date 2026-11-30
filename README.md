@@ -365,9 +365,10 @@ console.log(renderMarkdown(report));
   they are bound once at import time; reads through a default export
   (`lib.VERSION`) are.
 - **Callbacks are replayed from what they answered**, not re-run. If the new
-  version calls a callback with inputs that were never recorded, the call is
-  counted as "not replayed". Promise arguments, functions nested inside
-  other arguments (`{ transform: fn }`) and async callbacks are not replayed.
+  version calls a callback with inputs the old one never used, that is
+  reported as a change ("calls the callback with …"), but what the call would
+  then return is unknown. Promise arguments, functions nested inside other
+  arguments (`{ transform: fn }`) and async callbacks are not replayed.
 - **Replay is sandboxed with Node's permission model** on Node 22.13+: replayed
   code cannot write files, start processes or load native addons, and such calls
   count as "not replayed". Network access is not restricted, so replay works

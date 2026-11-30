@@ -62,8 +62,12 @@ Important details:
   argument reaches the library as a stable Proxy (the same one every time, so
   `on(fn)` / `off(fn)` still match). While the call runs, each time the library
   calls it is logged in `callbacks`: the arguments and what the app's function
-  returned. Replay passes a stand-in that answers from that log, and skips the
-  call if the new version asks something new.
+  returned. Replay passes a stand-in that answers from that log. If the new
+  version asks something that was never recorded, the stand-in throws, and the
+  skipped outcome records which callback was asked and with what arguments.
+  When the old version answered everything, `classify` turns that into a
+  `callback` difference: the call is reported as changed. When the old version
+  could not be answered either, nothing is known and the call stays skipped.
 
 ### Encoding values
 
