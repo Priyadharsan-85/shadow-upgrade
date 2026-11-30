@@ -3,7 +3,7 @@ import path from 'node:path';
 import { captureCallsite } from '../callsite';
 import { handleClass, isHandle, isNativePromise } from '../handles';
 import { CALLBACK_ARG_LIMITS, encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
-import type { CallbackInvocation, CallbackLog, CallRecord, Outcome, Target } from '../types';
+import type { CallbackInvocation, CallbackLog, CallRecord, Encoded, Outcome, Target } from '../types';
 
 export interface RecorderOptions {
   pkg: string;
@@ -237,7 +237,41 @@ export class Recorder {
         if (original && !callbackIds.has(original)) callbackIds.set(original, callbackIds.size);
       }
     }
-    const encodedArgs = encodeAll(args, { ...this.encodeOptions(), callbackRef: (value) => callbackIds.get(this.unwrap(value)) });
+    // Promises among the arguments are watched, not replaced: the library gets the
+    // original, and the placeholder is filled in when it settles.
+    const promises = { pending: 0, inexact: false, closed: false };
+    const watchPromise = (promise: object): Extract<Encoded, { $t: 'promise' }> | undefined => {
+      if (!isNativePromise(promise)) return undefined;
+      const placeholder: Extract<Encoded, { $t: 'promise' }> = { $t: 'promise' };
+      promises.pending++;
+      promise.then(
+        (value) => {
+          promises.pending--;
+          // Settled after the record was stored: too late to change it.
+          if (promises.closed) return;
+          const encoded = encode(value, this.encodeOptions());
+          if (encoded.flags.lossy || encoded.flags.redacted) promises.inexact = true;
+          // A promise of a function cannot be rebuilt; leaving `settled` out keeps it unreplayable.
+          if (!encoded.flags.opaque) placeholder.settled = { kind: 'return', value: encoded.value };
+        },
+        (error: unknown) => {
+          promises.pending--;
+          if (promises.closed) return;
+          placeholder.settled = { kind: 'throw', error: encode(error, this.encodeOptions()).value };
+        },
+      );
+      return placeholder;
+    };
+    const placeholders: Extract<Encoded, { $t: 'promise' }>[] = [];
+    const encodedArgs = encodeAll(args, {
+      ...this.encodeOptions(),
+      callbackRef: (value) => callbackIds.get(this.unwrap(value)),
+      promiseRef: (promise) => {
+        const placeholder = watchPromise(promise);
+        if (placeholder) placeholders.push(placeholder);
+        return placeholder;
+      },
+    });
     const record: CallRecord = {
       v: 1,
       id,
@@ -260,6 +294,12 @@ export class Recorder {
     const stopLogging = this.logCallbacks(record, [...callbackIds.keys()]);
     const finish = (outcome: Outcome) => {
       stopLogging();
+      promises.closed = true;
+      if (record.replayable && placeholders.some((placeholder) => !placeholder.settled)) {
+        record.replayable = false;
+        record.reason = promises.pending > 0 ? 'a promise argument had not settled when the call finished' : 'a promise argument resolved to a function or promise';
+      }
+      if (promises.inexact) record.exact = false;
       this.store(record, outcome);
     };
 
