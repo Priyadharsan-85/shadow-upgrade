@@ -151,6 +151,24 @@ describe('replay', () => {
     assert.deepEqual(onV3.outcomes.get(recordKey(sort)), { kind: 'return', value: { $t: 'array', v: [days[2], days[0], days[1]] } });
   });
 
+  it('passes promise arguments that settle as recorded', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'promise-arg', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    const loaded = new Promise<number>((resolve) => setTimeout(() => resolve(Date.UTC(2026, 11, 5)), 1));
+    assert.equal(await easydate.formatLater(loaded), '05/12/2026');
+    await easydate.formatLater(Promise.reject(new Error('offline'))).catch(() => undefined);
+    const [ok, failed] = calls as [CallRecord, CallRecord];
+    assert.equal(ok.replayable, true);
+    assert.equal(failed.replayable, true);
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: calls }), replay({ installDir: v3Dir, records: calls })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(ok)), { kind: 'return', value: '05/12/2026' });
+    assert.deepEqual(onV3.outcomes.get(recordKey(ok)), { kind: 'return', value: '12/05/2026' }, 'the new default format shows through');
+    const rejected = onV2.outcomes.get(recordKey(failed));
+    assert.equal(rejected?.kind === 'throw' && (rejected.error as { $t: string; message?: string }).message, 'offline');
+  });
+
   it('answers async callbacks with promises that settle as recorded', async () => {
     const calls: CallRecord[] = [];
     const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'async-cb', sink: (r) => calls.push(r) });
