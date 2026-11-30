@@ -163,7 +163,9 @@ export class Recorder {
     const proxy: object = new Proxy(raw, {
       get(target, prop) {
         const value: unknown = Reflect.get(target, prop, target);
-        if (typeof value !== 'function' || prop === 'constructor' || isFixedSlot(target, prop)) return value;
+        if (typeof prop === 'symbol' || prop === 'constructor' || prop === '__proto__') return value;
+        if (typeof value !== 'function') return self.recordHandleRead(id, prop, value, isFixedSlot(target, prop));
+        if (isFixedSlot(target, prop)) return value;
         return self.methodProxy(target, proxy, prop, value as AnyFunction, id);
       },
       set(target, prop, value) {
@@ -357,6 +359,42 @@ export class Recorder {
     const site = this.callsite();
     if (site) record.callsite = site;
     this.store(record, { kind: 'return', value: encodeRead(value, keyPath, this.encodeOptions()).value });
+  }
+
+  /**
+   * Records a value the app read from a library object, e.g. `date.year` or
+   * `parse(url).searchParams`, and returns what the app gets: a value that is
+   * itself a library object comes back wrapped, so calls on it are recorded too.
+   * Sampling was decided at the start of the chain, so it is not rolled again.
+   */
+  private recordHandleRead(parent: number, prop: string, value: unknown, fixed: boolean): unknown {
+    if (this.depth > 0 || this.stored >= this.maxCalls) return value;
+    if (value === undefined || IGNORED_READS.has(prop)) return value;
+    const record: CallRecord = {
+      v: 1,
+      id: this.nextId++,
+      session: this.options.session,
+      pkg: this.options.pkg,
+      version: this.options.version,
+      target: { kind: 'result', parent, path: [prop] },
+      read: true,
+      construct: false,
+      async: false,
+      args: [],
+      outcome: { kind: 'skipped', reason: 'pending' },
+      replayable: true,
+      exact: true,
+      time: this.now(),
+    };
+    const site = this.callsite();
+    if (site) record.callsite = site;
+    if (isHandle(value)) {
+      this.store(record, this.outcomeOf(value));
+      // A proxy must return a non-configurable, read-only property as it is.
+      return fixed ? value : this.present(record.id, value);
+    }
+    this.store(record, { kind: 'return', value: encodeRead(value, [prop], this.encodeOptions()).value });
+    return value;
   }
 
   /**
