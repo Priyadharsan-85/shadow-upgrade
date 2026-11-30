@@ -33,6 +33,8 @@ type Constructor = new (...args: unknown[]) => unknown;
 const SNAPSHOT_LIMITS: EncodeOptions = { maxDepth: 4, maxItems: 50, maxString: 2000 };
 /** More invocations than this make a call unreplayable: the log would be huge. */
 export const MAX_CALLBACK_CALLS = 1000;
+/** Options objects and arrays larger than this are passed as they are, not searched for callbacks. */
+const MAX_NESTED_CALLBACK_KEYS = 100;
 
 /** A callback whose invocations are being logged for one running call. */
 interface ActiveCallback {
@@ -78,6 +80,8 @@ export class Recorder {
   private readonly methodProxies = new WeakMap<object, Map<string | symbol, { fn: AnyFunction; proxy: AnyFunction }>>();
   /** One stable stand-in per app function, so the library sees the same function every time. */
   private readonly callbackProxies = new WeakMap<object, AnyFunction>();
+  /** Argument copies made by withCallbacks, and the callback stand-ins inside them. */
+  private readonly nestedCallbacks = new WeakMap<object, unknown[]>();
   /** For each app function: the calls currently logging it (innermost last). */
   private readonly activeCallbacks = new WeakMap<object, ActiveCallback[]>();
   private readonly maxCalls: number;
@@ -208,24 +212,30 @@ export class Recorder {
 
   private invoke(target: Target, fn: AnyFunction, thisArg: unknown, args: unknown[], construct: boolean, newTarget?: unknown): unknown {
     const rawThis = this.unwrap(thisArg);
-    // Only top-level arguments are unwrapped: copying containers would break libraries that mutate them.
-    const rawArgs = args.map((arg) => this.passArg(arg));
+    // Sampling happens at the start of a chain. A call that is not sampled returns
+    // the raw result, so the calls the app makes on it are not recorded either.
+    const recording =
+      this.depth === 0 && this.stored < this.maxCalls && !(target.kind === 'export' && this.sample < 1 && this.random() >= this.sample);
+    // Top-level arguments are unwrapped. Containers are left alone (libraries may
+    // mutate them), except that a recorded call gets a copy of an options object
+    // whose functions are replaced by callback stand-ins (see withCallbacks).
+    const rawArgs = args.map((arg) => this.passArg(arg, recording));
     const call = () =>
       construct
         ? Reflect.construct(fn as unknown as Constructor, rawArgs, (newTarget ?? fn) as Constructor)
         : Reflect.apply(fn, rawThis, rawArgs);
 
-    if (this.depth > 0 || this.stored >= this.maxCalls) return call();
-    // Sampling happens at the start of a chain. A call that is not sampled returns
-    // the raw result, so the calls the app makes on it are not recorded either.
-    if (target.kind === 'export' && this.sample < 1 && this.random() >= this.sample) return call();
+    if (!recording) return call();
 
     const id = this.nextId++;
     // App functions among the arguments become callbacks: { $t: 'callback', id } plus a log of their calls.
     const callbackIds = new Map<object, number>();
     for (const arg of rawArgs) {
-      const original = typeof arg === 'function' ? this.rawOf.get(arg) : undefined;
-      if (original && this.callbackProxies.get(original) === arg && !callbackIds.has(original)) callbackIds.set(original, callbackIds.size);
+      const inside = typeof arg === 'object' && arg !== null ? this.nestedCallbacks.get(arg) : undefined;
+      for (const proxy of inside ?? [arg]) {
+        const original = this.isCallbackProxy(proxy) ? this.rawOf.get(proxy) : undefined;
+        if (original && !callbackIds.has(original)) callbackIds.set(original, callbackIds.size);
+      }
     }
     const encodedArgs = encodeAll(args, { ...this.encodeOptions(), callbackRef: (value) => callbackIds.get(this.unwrap(value)) });
     const record: CallRecord = {
@@ -313,12 +323,51 @@ export class Recorder {
    * What the library receives for an argument: the raw object behind our
    * proxies, or for a function from the app, its stable logging stand-in.
    */
-  private passArg(arg: unknown): unknown {
+  private passArg(arg: unknown, copyContainers = false): unknown {
     const raw = this.unwrap(arg);
+    if (typeof raw === 'object' && raw !== null) return (copyContainers && !this.ids.has(raw) && this.withCallbacks(raw)) || raw;
     if (typeof raw !== 'function' || this.ids.has(raw)) return raw;
     // A library function handed back to the library runs as itself, never as a callback stand-in.
     const fromLibrary = arg !== raw && !this.callbackProxies.has(raw);
     return fromLibrary ? raw : this.callbackProxy(raw as AnyFunction);
+  }
+
+  private isCallbackProxy(value: unknown): value is AnyFunction {
+    const original = typeof value === 'function' ? this.rawOf.get(value) : undefined;
+    return !!original && this.callbackProxies.get(original) === value;
+  }
+
+  /**
+   * For an options object or array holding app functions (`{ key: fn }`,
+   * `[step1, step2]`): a shallow copy with those functions replaced by their
+   * logging stand-ins, so they are replayed like top-level callbacks. Only
+   * plain containers with data properties are copied; the app's own object is
+   * never changed. Returns undefined when there is nothing to replace.
+   */
+  private withCallbacks(raw: object): object | undefined {
+    const isArray = Array.isArray(raw);
+    const proto: unknown = Object.getPrototypeOf(raw);
+    if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return undefined;
+    const keys = Reflect.ownKeys(raw).filter((key) => !(isArray && key === 'length'));
+    if (keys.length === 0 || keys.length > MAX_NESTED_CALLBACK_KEYS) return undefined;
+    const descriptors = keys.map((key) => [key, Reflect.getOwnPropertyDescriptor(raw, key)] as const);
+    // A getter could have side effects and an accessor cannot be copied faithfully.
+    if (descriptors.some(([, d]) => !d || !('value' in d))) return undefined;
+    let replaced = false;
+    const passed = descriptors.map(([key, d]) => {
+      if (typeof d?.value !== 'function') return [key, d] as const;
+      const value = this.passArg(d.value);
+      if (this.isCallbackProxy(value)) replaced = true;
+      return [key, { ...d, value }] as const;
+    });
+    if (!replaced) return undefined;
+    const copy: object = isArray ? new Array((raw as unknown[]).length) : Object.create(proto as object | null);
+    for (const [key, d] of passed) Object.defineProperty(copy, key, d as PropertyDescriptor);
+    if (Object.isFrozen(raw)) Object.freeze(copy);
+    else if (Object.isSealed(raw)) Object.seal(copy);
+    else if (!Object.isExtensible(raw)) Object.preventExtensions(copy);
+    this.nestedCallbacks.set(copy, passed.map(([, d]) => d?.value).filter((value) => this.isCallbackProxy(value)));
+    return copy;
   }
 
   private callbackProxy(fn: AnyFunction): AnyFunction {
