@@ -43,7 +43,15 @@ export type Outcome =
    * own enumerable state for informational comparison.
    */
   | { kind: 'handle'; cls: string; snapshot?: Encoded }
-  | { kind: 'skipped'; reason: string };
+  | {
+      kind: 'skipped';
+      reason: string;
+      /**
+       * Set when the version under test asked a callback something that was
+       * never recorded: which callback, and the arguments it was called with.
+       */
+      asked?: { callback: number; args: Encoded[] };
+    };
 
 /** One time the library called a callback, while the recorded call was running. */
 export interface CallbackInvocation {
