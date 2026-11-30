@@ -5,6 +5,9 @@
 - Async callbacks (`filterDays(..., async (day) => ...)`, `pMap(items, async fn)`)
   are recorded and replayed: the stand-in answers with a promise that settles
   as the recorded one did. Calls with them used to be skipped. (#48)
+- Promise arguments (`formatLater(loadDate())`) are recorded with how they
+  settled and replayed as a promise that settles the same way, instead of
+  being skipped. (#50)
 
 ## 0.8.0 (2026-11-30)
 
