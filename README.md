@@ -78,7 +78,7 @@ passes an explicit format, is unaffected, and is correctly not reported.</sub>
 ```mermaid
 flowchart TD
     A([recorded call]) --> B{replayable?}
-    B -- "no: promise argument or async callback" --> S[not replayed]
+    B -- "no: promise argument" --> S[not replayed]
     B -- yes --> C{old run A equals old run B?}
     C -- no --> U[unstable: ignored]
     C -- yes --> E{"recorded exactly, but the old run<br/>no longer matches the recording?"}
@@ -369,8 +369,10 @@ console.log(renderMarkdown(report));
   reported as a change ("calls the callback with …"), but what the call would
   then return is unknown. Functions directly inside an options object or
   array (`{ key: fn }`, `[step1, step2]`) are callbacks too: the library gets
-  a copy of that object for recorded calls. Promise arguments, async callbacks
-  and functions nested deeper (`{ a: { b: fn } }`) are not replayed.
+  a copy of that object for recorded calls. Async callbacks are answered with
+  a promise that settles as the recorded one did, as long as the library
+  waited for it. Promise arguments and functions nested deeper
+  (`{ a: { b: fn } }`) are not replayed.
 - **Replay is sandboxed with Node's permission model** on Node 22.13+: replayed
   code cannot write files, start processes or load native addons, and such calls
   count as "not replayed". Network access is not restricted, so replay works

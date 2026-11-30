@@ -39,7 +39,7 @@ other tools.
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested deeper than one level inside an argument, a callback called more than 1000 times or returning a promise); `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested deeper than one level inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
@@ -65,8 +65,13 @@ identify the question) and what the callback returned or threw:
 ]
 ```
 
+An invocation with `"async": true` returned a promise; its `outcome` is how
+that promise settled (`return` for the resolved value, `throw` for the
+rejection). If the call finished before such a promise settled, the call is
+not replayable.
+
 Replay passes a stand-in that gives the library the recorded answer for the
-same arguments. When the version under test asks something that was never
+same arguments, as a promise settled the same way for `async` invocations. When the version under test asks something that was never
 recorded, the call is skipped as "not replayed". A function directly inside a
 plain object or array argument (`{ key: fn }`, `[step1, step2]`) is a callback
 too, so `{ "$t": "callback", "id": 0 }` can appear inside an argument; deeper
