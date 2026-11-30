@@ -151,6 +151,22 @@ describe('replay', () => {
     assert.deepEqual(onV3.outcomes.get(recordKey(sort)), { kind: 'return', value: { $t: 'array', v: [days[2], days[0], days[1]] } });
   });
 
+  it('replays values read from library objects', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'reads', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    const sunday = easydate(Date.UTC(2026, 11, 6));
+    assert.equal(sunday.weekday, 0);
+    assert.equal(sunday.tomorrow.weekday, 1);
+    const weekday = calls.find((r) => r.read && r.target.kind === 'result' && r.target.parent === calls[0]?.id && r.target.path[0] === 'weekday') as CallRecord;
+    const mondayWeekday = calls[calls.length - 1] as CallRecord;
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: calls }), replay({ installDir: v3Dir, records: calls })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(weekday)), { kind: 'return', value: 0 });
+    assert.deepEqual(onV3.outcomes.get(recordKey(weekday)), { kind: 'return', value: 7 }, 'v3 uses ISO weekdays');
+    assert.deepEqual(onV3.outcomes.get(recordKey(mondayWeekday)), { kind: 'return', value: 1 }, 'read through an object that was itself read');
+  });
+
   it('passes promise arguments that settle as recorded', async () => {
     const calls: CallRecord[] = [];
     const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'promise-arg', sink: (r) => calls.push(r) });

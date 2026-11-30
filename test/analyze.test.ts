@@ -184,6 +184,9 @@ describe('labels and descriptions', () => {
   });
 
   it('labels property reads as values, not calls', () => {
+    const root: CallRecord = { ...base, id: 6, target: { kind: 'export', module: 'easydate', path: [] } };
+    const field: CallRecord = { ...base, id: 7, read: true, target: { kind: 'result', parent: 6, path: ['weekday'] } };
+    assert.equal(makeLabeler([root, field])(field), 'easydate().weekday');
     const read: CallRecord = { ...base, id: 5, read: true, target: { kind: 'export', module: 'easydate', path: ['defaults', 'format'] } };
     assert.equal(makeLabeler([read])(read), 'easydate.defaults.format');
     assert.equal(makeCallRenderer([read])(read), 'easydate.defaults.format');
