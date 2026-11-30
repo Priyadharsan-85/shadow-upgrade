@@ -75,6 +75,6 @@ export function previewOutcome(outcome: Outcome, maxLength = 80): string {
     case 'handle':
       return `${outcome.cls} object`;
     case 'skipped':
-      return `(not run: ${outcome.reason})`;
+      return outcome.asked ? `calls the callback with (${previewArgs(outcome.asked.args, maxLength)})` : `(not run: ${outcome.reason})`;
   }
 }

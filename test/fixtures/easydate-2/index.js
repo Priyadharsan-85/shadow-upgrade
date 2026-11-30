@@ -67,6 +67,9 @@ easydate.nextBusinessDay = async (input) => {
 easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(a)).valueOf() - easydate(getDate(b)).valueOf());
 
 /** Non-deterministic on purpose: used to test instability detection. */
+/** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
+easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));
+
 easydate.randomId = () => Math.random().toString(36).slice(2);
 
 module.exports = easydate;

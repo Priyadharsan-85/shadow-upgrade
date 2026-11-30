@@ -12,7 +12,9 @@ export type DiffKind =
   /** A key or item disappeared. */
   | 'removed'
   /** A key or item appeared. */
-  | 'added';
+  | 'added'
+  /** The new version called a callback with arguments the old one never used (`after`: those arguments). */
+  | 'callback';
 
 export interface DiffEntry {
   /** Where the difference is, e.g. `$.items[2].name`. */

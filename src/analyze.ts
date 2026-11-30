@@ -189,6 +189,10 @@ export function describeDiff(entry: DiffEntry, subject = 'The return value'): st
       return `${where} is new (${preview(entry.after, 40)}).`;
     case 'changed':
       return `${where} changed: ${preview(entry.before, 40)} → ${preview(entry.after, 40)}.`;
+    case 'callback': {
+      const args = entry.after !== null && typeof entry.after === 'object' && entry.after.$t === 'array' ? entry.after.v : [];
+      return `The new version calls the callback with (${previewArgs(args, 60)}), which the old version never did.`;
+    }
   }
 }
 
@@ -230,6 +234,12 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
     return verdict('unstable', 'the recorded result could not be reproduced on the old version (it depends on setup the replay cannot see)', { baseline: a });
   }
   if (!c) return verdict('skipped', 'replay did not finish', { baseline: a });
+  // The old version answered every question from the recording; the new one asked a callback
+  // something else. That is a change in how the library uses the app's code.
+  if (c.kind === 'skipped' && c.asked) {
+    const asked: DiffEntry = { path: `$callback[${c.asked.callback}]`, kind: 'callback', severity: 'changed', after: { $t: 'array', v: c.asked.args } };
+    return verdict('changed', undefined, { diffs: [asked], baseline: a, candidate: c });
+  }
   if (c.kind === 'skipped') return verdict('unreachable', c.reason, { baseline: a, candidate: c });
 
   const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now });
