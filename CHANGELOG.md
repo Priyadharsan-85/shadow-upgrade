@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Functions inside an options object or array (`sortBy(list, { key: fn })`,
+  `pipe(x, [f, g])`) are recorded and replayed as callbacks, so these calls are
+  compared instead of skipped. The app's own object is never changed. (#42)
+
 ## 0.7.0 (2026-11-30)
 
 - `--format json --calls` lists, for every call, the call as text and what it
