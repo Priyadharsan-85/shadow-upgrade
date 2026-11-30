@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-11-30)
 
 - Functions inside an options object or array (`sortBy(list, { key: fn })`,
   `pipe(x, [f, g])`) are recorded and replayed as callbacks, so these calls are
