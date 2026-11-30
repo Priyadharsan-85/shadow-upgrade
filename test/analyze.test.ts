@@ -30,7 +30,7 @@ async function recordApp(dir: string): Promise<void> {
   try {
     easydate.format(Promise.resolve(DEC_5) as unknown as number);
   } catch {
-    // a promise argument: recorded but not replayable
+    // a promise the library never waits for: recorded but not replayable
   }
   store.flush();
 }
@@ -82,7 +82,7 @@ describe('analyze', () => {
     assert.deepEqual(statusOf('easydate.toUnix()'), ['changed']);
     assert.deepEqual(statusOf('easydate().add().format()'), ['changed']);
     assert.deepEqual(statusOf('easydate().add()'), ['same']);
-    assert.ok(report.verdicts.some((v) => v.status === 'skipped' && /functions/.test(v.reason ?? '')));
+    assert.ok(report.verdicts.some((v) => v.status === 'skipped' && /promise argument had not settled/.test(v.reason ?? '')));
   });
 
   it("adds what the new version's changelog says, and the lines about each change", () => {
