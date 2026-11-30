@@ -29,6 +29,11 @@ export interface EncodeOptions {
   liveRef?: (value: object) => number | undefined;
   /** Returns the callback index of an app function whose calls are being recorded. */
   callbackRef?: (fn: object) => number | undefined;
+  /**
+   * For a promise whose settling the caller watches: the placeholder to store,
+   * which the caller fills in later. Without it, a promise makes the value opaque.
+   */
+  promiseRef?: (promise: object) => Extract<Encoded, { $t: 'promise' }> | undefined;
 }
 
 export interface EncodeFlags {
@@ -137,9 +142,12 @@ class Encoder {
         const re = value as RegExp;
         return { $t: 'regexp', source: re.source, flags: re.flags };
       }
-      case '[object Promise]':
+      case '[object Promise]': {
+        const watched = this.options.promiseRef?.(value as object);
+        if (watched) return watched;
         this.flags.opaque = true;
         return { $t: 'promise' };
+      }
       case '[object WeakMap]':
       case '[object WeakSet]':
       case '[object WeakRef]':
