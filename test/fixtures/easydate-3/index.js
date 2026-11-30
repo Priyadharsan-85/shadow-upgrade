@@ -8,6 +8,7 @@
 //   5. The DEFAULT_FORMAT constant follows the new default.
 //   6. sortBy() sorts newest first.
 //   7. eachDay() is unchanged, but passes dates in the new default format to its callback.
+//   8. The `weekday` property is ISO: Sunday is 7, not 0.
 // daysBetween(), add() and isBefore() are unchanged.
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -18,6 +19,15 @@ class EasyDate {
 
   constructor(input) {
     this.#ms = input instanceof Date ? input.getTime() : typeof input === 'number' ? input : Date.parse(input);
+  }
+
+  /** Day of the week, ISO: Monday = 1 ... Sunday = 7. */
+  get weekday() {
+    return new Date(this.#ms).getUTCDay() || 7;
+  }
+
+  get tomorrow() {
+    return this.add(1);
   }
 
   add(amount, unit = 'day') {

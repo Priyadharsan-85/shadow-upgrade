@@ -10,6 +10,7 @@
 - `info()` returns `quarter` instead of `weekend`.
 - `toUnix()` returns milliseconds.
 - `sortBy()` sorts newest first.
+- `weekday` follows ISO 8601: Sunday is 7, not 0.
 
 ## [2.5.0] - 2026-08-01
 
