@@ -60,7 +60,12 @@ Important details:
   arguments cannot change the recording.
 - **Callbacks are logged, not stored.** A function the app passes as an
   argument reaches the library as a stable Proxy (the same one every time, so
-  `on(fn)` / `off(fn)` still match). While the call runs, each time the library
+  `on(fn)` / `off(fn)` still match). A function directly inside a plain
+  options object or array (`sortBy(list, { key: fn })`) is handled the same
+  way: for a recorded call the library gets a shallow copy of that object with
+  the function replaced by its stand-in (same property attributes, same frozen
+  state; objects with getters or over 100 keys are passed as they are), so the
+  app's own object is never changed. While the call runs, each time the library
   calls it is logged in `callbacks`: the arguments and what the app's function
   returned. Replay passes a stand-in that answers from that log. If the new
   version asks something that was never recorded, the stand-in throws, and the
