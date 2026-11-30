@@ -137,6 +137,20 @@ describe('replay', () => {
     assert.deepEqual(ids(v3?.kind === 'return' ? v3.value : null), ['c', 'b', 'a'], 'the new version sorts newest first');
   });
 
+  it('answers callbacks nested inside an options object', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'nested', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    const days = [Date.UTC(2026, 11, 2), Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 3)];
+    assert.deepEqual(easydate.sortBy(days, { by: (ms: number) => ms }), [days[1], days[0], days[2]]);
+    const sort = calls[0] as CallRecord;
+    assert.equal(sort.replayable, true);
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: [sort] }), replay({ installDir: v3Dir, records: [sort] })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(sort)), { kind: 'return', value: { $t: 'array', v: [days[1], days[0], days[2]] } });
+    assert.deepEqual(onV3.outcomes.get(recordKey(sort)), { kind: 'return', value: { $t: 'array', v: [days[2], days[0], days[1]] } });
+  });
+
   it('skips a call when the library asks a callback something new, and rethrows recorded errors', async () => {
     const calls: CallRecord[] = [];
     const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'cb2', sink: (r) => calls.push(r) });
