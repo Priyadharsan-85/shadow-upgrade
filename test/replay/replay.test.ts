@@ -151,6 +151,26 @@ describe('replay', () => {
     assert.deepEqual(onV3.outcomes.get(recordKey(sort)), { kind: 'return', value: { $t: 'array', v: [days[2], days[0], days[1]] } });
   });
 
+  it('answers async callbacks with promises that settle as recorded', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'async-cb', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    const isFirstOrThird = async (day: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return day.startsWith('01') || day.startsWith('03');
+    };
+    assert.deepEqual(await easydate.filterDays(Date.UTC(2026, 11, 1), 3, isFirstOrThird), ['01/12/2026', '03/12/2026']);
+    const filter = calls[0] as CallRecord;
+    assert.equal(filter.replayable, true);
+    assert.ok(filter.callbacks?.[0]?.calls.every((call) => call.async));
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: [filter] }), replay({ installDir: v3Dir, records: [filter] })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(filter)), { kind: 'return', value: { $t: 'array', v: ['01/12/2026', '03/12/2026'] } });
+    const asked = onV3.outcomes.get(recordKey(filter));
+    assert.equal(asked?.kind, 'skipped');
+    assert.deepEqual(asked?.kind === 'skipped' && asked.asked, { callback: 0, args: ['12/01/2026'] }, 'v3 asks about days in the new format');
+  });
+
   it('skips a call when the library asks a callback something new, and rethrows recorded errors', async () => {
     const calls: CallRecord[] = [];
     const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'cb2', sink: (r) => calls.push(r) });
