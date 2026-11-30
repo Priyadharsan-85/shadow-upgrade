@@ -380,10 +380,12 @@ console.log(renderMarkdown(report));
 - **Only reads from the package's exports are recorded** (`lib.VERSION`,
   `lib.defaults.format`). Reading a property of an object returned by a call
   is seen only through the calls made on it.
-- **`review` checks direct `dependencies` and `optionalDependencies` of the
-  root package** only. Exact versions come from `package-lock.json`,
-  `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5 to v9) or `yarn.lock` (classic
-  and Berry). Other workspace packages are not checked yet.
+- **`review` checks direct `dependencies` and `optionalDependencies`** of the
+  root package and, in a workspace project (`workspaces` in package.json or
+  `pnpm-workspace.yaml`), of every workspace package. Exact versions come from
+  the root `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5 to
+  v9) or `yarn.lock` (classic and Berry). Transitive dependencies are not
+  checked.
 
 ## Roadmap
 
