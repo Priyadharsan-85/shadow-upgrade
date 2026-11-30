@@ -171,6 +171,8 @@ export class ReplaySession {
         throw new UnansweredCallback(UNANSWERED);
       }
       used.add(index);
+      // An async callback answers with a promise that settles the way the recorded one did.
+      if (call.async) return call.outcome.kind === 'throw' ? Promise.reject(decode(call.outcome.error, { live })) : Promise.resolve(decode(call.outcome.value, { live }));
       if (call.outcome.kind === 'throw') throw decode(call.outcome.error, { live });
       return decode(call.outcome.value, { live });
     };
