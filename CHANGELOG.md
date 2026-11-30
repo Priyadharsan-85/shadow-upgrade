@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Values the app reads from objects a library returned (`date.weekday`,
+  `parse(url).searchParams`) are recorded and replayed, so a changed field is
+  reported (`easydate().weekday` changed: 0 → 7) even when no method is called
+  on the object. (#53)
+
 ## 0.9.0 (2026-11-30)
 
 - Async callbacks (`filterDays(..., async (day) => ...)`, `pMap(items, async fn)`)
