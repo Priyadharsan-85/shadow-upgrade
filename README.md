@@ -387,8 +387,14 @@ console.log(renderMarkdown(report));
 
 - [x] Publish to npm
 - [x] ESM support through Node's module hooks
-- [ ] Recording from production-like traffic with sampling
-- [ ] Optional local-LLM explanations that link a change to the changelog entry
+- [x] Recording from production-like traffic with sampling
+  ([`record --sample`](#recording-tips), 0.3.0)
+- [x] Optional local-LLM explanations that link a change to the changelog entry
+  ([`--explain`](#optional-explanations-from-a-model-on-your-machine), 0.6.0)
+- [ ] Replay callbacks nested inside object arguments
+  ([#42](https://github.com/Priyadharsan-85/shadow-upgrade/issues/42))
+- [ ] Check the dependencies of workspace packages in `review`
+  ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43))
 - [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
 
 ## Documentation
