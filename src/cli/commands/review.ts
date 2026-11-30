@@ -2,14 +2,15 @@ import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
-import { COMMENT_MARKER, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
+import { COMMENT_MARKER, inlineCode, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
 Finds the dependencies upgraded since <revision> (from package.json and
-package-lock.json, pnpm-lock.yaml or yarn.lock) and checks every one that has
-recordings. Built for CI on Dependabot and Renovate pull requests.
+package-lock.json, pnpm-lock.yaml or yarn.lock, including workspace packages)
+and checks every one that has recordings. Built for CI on Dependabot and
+Renovate pull requests.
 
 Options:
       --base <revision>     Revision before the upgrade, e.g. origin/main
@@ -31,6 +32,15 @@ interface Checked {
   error?: string;
 }
 
+/**
+ * ` (in packages/web, packages/api)` for an upgrade found in workspace
+ * packages. Folder names come from the pull request, so Markdown shows them as code.
+ */
+function where(change: DependencyChange, markdown = false): string {
+  const folders = change.workspaces?.filter((folder) => folder !== '.') ?? [];
+  return folders.length === 0 ? '' : ` (in ${folders.map((folder) => (markdown ? inlineCode(folder) : folder)).join(', ')})`;
+}
+
 function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[]): string {
   const lines = [COMMENT_MARKER, '## Shadow Upgrade', ''];
   if (checked.length === 0) {
@@ -47,7 +57,7 @@ function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[]): st
     lines.push(
       `<details><summary>${unrecorded.length} upgraded dependenc${unrecorded.length === 1 ? 'y has' : 'ies have'} no recordings</summary>`,
       '',
-      ...unrecorded.map((change) => `- \`${change.name}\` ${change.from} → ${change.to}`),
+      ...unrecorded.map((change) => `- \`${change.name}\` ${change.from} → ${change.to}${where(change, true)}`),
       '',
       `Record them with \`shadow-upgrade record -- <your test command>\`. See [the docs](${PROJECT_URL}#recording).`,
       '',
@@ -97,7 +107,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
 
   const checked: Checked[] = [];
   for (const change of relevant) {
-    ctx.stderr(`shadow-upgrade: checking ${change.name} ${change.from} → ${change.to}…\n`);
+    ctx.stderr(`shadow-upgrade: checking ${change.name} ${change.from} → ${change.to}${where(change)}…\n`);
     const versions = recorded.filter((entry) => entry.pkg === change.name).map((entry) => entry.version);
     try {
       const report = await deps.analyze({
