@@ -5,6 +5,9 @@
 - Functions inside an options object or array (`sortBy(list, { key: fn })`,
   `pipe(x, [f, g])`) are recorded and replayed as callbacks, so these calls are
   compared instead of skipped. The app's own object is never changed. (#42)
+- `review` checks the dependencies of every workspace package (npm, yarn and
+  pnpm workspaces), resolved from the root lockfile, and says which workspace
+  each upgrade is in. (#43)
 
 ## 0.7.0 (2026-11-30)
 
