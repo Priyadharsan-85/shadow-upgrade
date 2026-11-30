@@ -3,7 +3,7 @@ import path from 'node:path';
 import { captureCallsite } from '../callsite';
 import { handleClass, isHandle, isNativePromise } from '../handles';
 import { CALLBACK_ARG_LIMITS, encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
-import type { CallbackLog, CallRecord, Outcome, Target } from '../types';
+import type { CallbackInvocation, CallbackLog, CallRecord, Outcome, Target } from '../types';
 
 export interface RecorderOptions {
   pkg: string;
@@ -40,7 +40,7 @@ const MAX_NESTED_CALLBACK_KEYS = 100;
 interface ActiveCallback {
   log: CallbackLog;
   /** Shared by all callbacks of the call: why it cannot be replayed faithfully. */
-  state: { problem?: string; inexact: boolean };
+  state: { problem?: string; inexact: boolean; pending: number };
 }
 const OWN_DIST = path.resolve(__dirname, '..');
 
@@ -390,7 +390,7 @@ export class Recorder {
   /** Starts logging the given callbacks into the record; returns the function that stops it. */
   private logCallbacks(record: CallRecord, originals: object[]): () => void {
     if (originals.length === 0) return () => undefined;
-    const state: ActiveCallback['state'] = { inexact: false };
+    const state: ActiveCallback['state'] = { inexact: false, pending: 0 };
     const logs = originals.map((original) => {
       const active: ActiveCallback = { log: { calls: [] }, state };
       const stack = this.activeCallbacks.get(original) ?? [];
@@ -405,6 +405,8 @@ export class Recorder {
         const at = stack?.lastIndexOf(logs[i] as ActiveCallback) ?? -1;
         if (stack && at >= 0) stack.splice(at, 1);
       });
+      // The library did not wait for a promise a callback returned: its answer is unknown.
+      if (state.pending > 0) state.problem ??= "a callback's promise had not settled when the call finished";
       if (state.problem) {
         record.replayable = false;
         record.reason = state.problem;
@@ -421,12 +423,34 @@ export class Recorder {
       return Reflect.apply(fn, thisArg, args);
     }
     const encodedArgs = args.map((arg) => encode(arg, { ...this.encodeOptions(), ...CALLBACK_ARG_LIMITS }).value);
-    try {
-      const result = Reflect.apply(fn, thisArg, args);
-      const encoded = encode(result, this.encodeOptions());
+    const answer = (value: unknown): CallbackInvocation['outcome'] => {
+      const encoded = encode(value, this.encodeOptions());
       if (encoded.flags.opaque) state.problem ??= 'a callback returned a function or promise';
       if (encoded.flags.lossy || encoded.flags.redacted) state.inexact = true;
-      log.calls.push({ args: encodedArgs, outcome: { kind: 'return', value: encoded.value } });
+      return { kind: 'return', value: encoded.value };
+    };
+    try {
+      const result = Reflect.apply(fn, thisArg, args);
+      if (isNativePromise(result)) {
+        // An async callback: its answer is how the promise settles. Our handlers are
+        // attached before the library can await it, so the answer is logged first.
+        // The library still gets the original promise, rejection included.
+        const invocation: CallbackInvocation = { args: encodedArgs, outcome: { kind: 'return', value: null }, async: true };
+        log.calls.push(invocation);
+        state.pending++;
+        result.then(
+          (value) => {
+            state.pending--;
+            invocation.outcome = answer(value);
+          },
+          (error: unknown) => {
+            state.pending--;
+            invocation.outcome = { kind: 'throw', error: encode(error, this.encodeOptions()).value };
+          },
+        );
+        return result;
+      }
+      log.calls.push({ args: encodedArgs, outcome: answer(result) });
       return result;
     } catch (error) {
       log.calls.push({ args: encodedArgs, outcome: { kind: 'throw', error: encode(error, this.encodeOptions()).value } });
