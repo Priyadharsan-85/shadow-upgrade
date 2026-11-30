@@ -52,6 +52,11 @@ function makeLibrary() {
     async later(value: number): Promise<number> {
       return value * 2;
     },
+    async filterAsync<T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> {
+      const kept: T[] = [];
+      for (const item of items) if (await keep(item)) kept.push(item);
+      return kept;
+    },
     map<T, U>(items: T[], fn: (item: T) => U): U[] {
       return items.map(fn);
     },
@@ -215,11 +220,33 @@ describe('Recorder', () => {
   it('gives up on callbacks it cannot answer for at replay', () => {
     const { lib, records } = setup();
     lib.map(Array.from({ length: 1001 }, (_, i) => i), (n) => n);
-    lib.map([1], async (n) => n);
+    lib.map([1], async (n) => n); // the library never waits for the promise
+    lib.map([1], () => () => 1);
     assert.equal((records[0] as CallRecord).replayable, false);
     assert.match((records[0] as CallRecord).reason ?? '', /more than 1000 times/);
     assert.equal((records[1] as CallRecord).replayable, false);
-    assert.match((records[1] as CallRecord).reason ?? '', /returned a function or promise/);
+    assert.match((records[1] as CallRecord).reason ?? '', /promise had not settled/);
+    assert.equal((records[2] as CallRecord).replayable, false);
+    assert.match((records[2] as CallRecord).reason ?? '', /returned a function or promise/);
+  });
+
+  it('logs how async callbacks settled when the library waits for them', async () => {
+    const { lib, records } = setup();
+    const kept = await lib.filterAsync([1, 2, 3], async (n) => {
+      if (n === 3) throw new RangeError('three');
+      return n % 2 === 1;
+    }).catch((error: Error) => error.message);
+    assert.equal(kept, 'three', 'the library still sees the rejection');
+    const record = records[0] as CallRecord;
+    assert.equal(record.replayable, true);
+    assert.deepEqual(
+      record.callbacks?.[0]?.calls.map((call) => [call.args[0], call.async, call.outcome.kind, call.outcome.kind === 'return' ? call.outcome.value : null]),
+      [
+        [1, true, 'return', true],
+        [2, true, 'return', false],
+        [3, true, 'throw', null],
+      ],
+    );
   });
 
   it('logs callbacks inside options objects and arrays, without changing the app object', () => {
