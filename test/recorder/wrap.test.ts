@@ -55,6 +55,16 @@ function makeLibrary() {
     map<T, U>(items: T[], fn: (item: T) => U): U[] {
       return items.map(fn);
     },
+    sortBy<T>(items: T[], options: { key: (item: T) => number; mark?: boolean }): T[] {
+      if (options.mark) (options as { seen?: boolean }).seen = true;
+      return [...items].sort((a, b) => options.key(a) - options.key(b));
+    },
+    pipe(value: number, steps: ((n: number) => number)[]): number {
+      return steps.reduce((acc, step) => step(acc), value);
+    },
+    sameObject(a: object, b: object): boolean {
+      return a === b;
+    },
     settings: { user: 'priya', password: 'hunter2' },
     DEFAULT_FORMAT: 'DD/MM/YYYY',
     limits: Object.freeze({ maxDays: 3650 }),
@@ -210,6 +220,47 @@ describe('Recorder', () => {
     assert.match((records[0] as CallRecord).reason ?? '', /more than 1000 times/);
     assert.equal((records[1] as CallRecord).replayable, false);
     assert.match((records[1] as CallRecord).reason ?? '', /returned a function or promise/);
+  });
+
+  it('logs callbacks inside options objects and arrays, without changing the app object', () => {
+    const { lib, records } = setup();
+    const options = Object.freeze({ key: (n: number) => -n, mark: false });
+    assert.deepEqual(lib.sortBy([1, 3, 2], options), [3, 2, 1]);
+    assert.equal(lib.pipe(2, [(n) => n + 1, (n) => n * 10]), 30);
+    const [sort, pipe] = records as [CallRecord, CallRecord];
+    assert.equal(sort.replayable, true);
+    assert.deepEqual(sort.args[1], { $t: 'object', v: { key: { $t: 'callback', id: 0 }, mark: false } });
+    assert.ok((sort.callbacks?.[0]?.calls.length ?? 0) > 0);
+    assert.equal(pipe.replayable, true);
+    assert.deepEqual(pipe.args[1], { $t: 'array', v: [{ $t: 'callback', id: 0 }, { $t: 'callback', id: 1 }] });
+    assert.deepEqual(
+      pipe.callbacks?.map((log) => log.calls),
+      [[{ args: [2], outcome: { kind: 'return', value: 3 } }], [{ args: [3], outcome: { kind: 'return', value: 30 } }]],
+    );
+  });
+
+  it('copies an options object only when it holds app functions and the call is recorded', () => {
+    const { lib, records } = setup({ sample: 0.5, random: () => 0.9 });
+    const plain = { a: 1 };
+    assert.equal(lib.sameObject(plain, plain), true, 'not sampled: passed as it is');
+    const mutated = { key: (n: number) => n, mark: true };
+    lib.sortBy([1], mutated);
+    assert.equal((mutated as { seen?: boolean }).seen, true, 'a call that is not recorded sees the app object');
+    assert.equal(records.length, 0);
+
+    const recorded = setup();
+    const withFn = { key: (n: number) => n, mark: true };
+    recorded.lib.sortBy([1], withFn);
+    assert.equal((withFn as { seen?: boolean }).seen, undefined, 'a recorded call works on a copy');
+    const tricky = {
+      get key() {
+        return (n: number) => n;
+      },
+    };
+    recorded.lib.sortBy([1], tricky);
+    const getter = recorded.records[1] as CallRecord;
+    assert.equal(getter.callbacks, undefined, 'an object with getters is not copied');
+    assert.equal(getter.exact, false, 'the getter is not run while encoding, so the input is not exact');
   });
 
   it('passes library functions back as themselves, not as callbacks', () => {
