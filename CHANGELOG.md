@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Async callbacks (`filterDays(..., async (day) => ...)`, `pMap(items, async fn)`)
+  are recorded and replayed: the stand-in answers with a promise that settles
+  as the recorded one did. Calls with them used to be skipped. (#48)
+
 ## 0.8.0 (2026-11-30)
 
 - Functions inside an options object or array (`sortBy(list, { key: fn })`,
