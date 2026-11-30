@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-11-30)
 
 - `--explain` on `check` and `review` asks a model running on your machine
   (Ollama) for a one-line guess at what each change means, from the report and
