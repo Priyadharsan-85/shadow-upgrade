@@ -7,8 +7,12 @@ import type { CallRecord } from '../../src/types';
 class EasyDate {
   // A real private field: proxies must never be used as `this` for it.
   #ms: number;
+  readonly zone = 'UTC';
   constructor(ms: number) {
     this.#ms = ms;
+  }
+  get tomorrow(): EasyDate {
+    return this.add(1);
   }
   add(days: number): EasyDate {
     return new EasyDate(this.#ms + days * 86_400_000);
@@ -231,6 +235,18 @@ describe('Recorder', () => {
     assert.match((records[1] as CallRecord).reason ?? '', /promise had not settled/);
     assert.equal((records[2] as CallRecord).replayable, false);
     assert.match((records[2] as CallRecord).reason ?? '', /returned a function or promise/);
+  });
+
+  it('records values the app reads from library objects, and follows objects read', () => {
+    const { lib, records } = setup();
+    const date = lib(0);
+    assert.equal(date.zone, 'UTC');
+    assert.equal(date.tomorrow.format(), '02/01/1970');
+    const [root, zone, tomorrow, format] = records as [CallRecord, CallRecord, CallRecord, CallRecord];
+    assert.deepEqual([zone.read, zone.target, zone.outcome], [true, { kind: 'result', parent: root.id, path: ['zone'] }, { kind: 'return', value: 'UTC' }]);
+    assert.deepEqual([tomorrow.read, tomorrow.target, tomorrow.outcome.kind], [true, { kind: 'result', parent: root.id, path: ['tomorrow'] }, 'handle']);
+    assert.deepEqual(format.target, { kind: 'result', parent: tomorrow.id, path: ['format'] }, 'calls on an object that was read are recorded');
+    assert.equal(records.length, 4, 'the library reading its own fields is not recorded');
   });
 
   it('records how promise arguments settled when the library waits for them', async () => {
