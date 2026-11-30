@@ -130,6 +130,26 @@ describe('CLI end to end', () => {
     assert.doesNotMatch(result.stderr, /replaying/, 'stopped before any work');
   });
 
+  it('lists every call with what it did on each version in JSON', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'json', '--calls'], app);
+    assert.equal(result.status, 0, result.stderr);
+    type Call = { label: string; call: string; status: string; callsite?: string; before?: unknown; after?: unknown };
+    const calls = (JSON.parse(result.stdout) as { calls: Call[] }).calls;
+    const invoice = calls.find((c) => c.label === 'easydate.format()' && c.status === 'changed');
+    assert.deepEqual(invoice && { call: invoice.call, before: invoice.before, after: invoice.after, callsite: invoice.callsite }, {
+      call: `easydate.format(${Date.UTC(2026, 11, 5)})`,
+      before: { kind: 'return', value: '05/12/2026' },
+      after: { kind: 'return', value: '12/05/2026' },
+      callsite: 'app.js:5',
+    });
+    // A "same" verdict can be checked by eye: both versions returned this value.
+    const checkout = calls.find((c) => c.call.includes('"DD/MM/YYYY"'));
+    assert.equal(checkout?.status, 'same');
+    assert.deepEqual(checkout?.before, { kind: 'return', value: '05/12/2026' });
+    assert.deepEqual(checkout?.after, checkout?.before);
+    assert.equal(calls.find((c) => c.label === 'easydate().add()')?.call, `easydate(${Date.UTC(2026, 11, 5)}).add(2)`, 'chains are written out');
+  });
+
   it('passes with the default --fail-on breaking when nothing breaks', () => {
     const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'json'], app);
     assert.equal(result.status, 0, result.stderr);
