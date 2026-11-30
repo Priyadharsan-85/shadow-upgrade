@@ -11,6 +11,15 @@ class EasyDate {
     this.#ms = input instanceof Date ? input.getTime() : typeof input === 'number' ? input : Date.parse(input);
   }
 
+  /** Day of the week, Sunday = 0. */
+  get weekday() {
+    return new Date(this.#ms).getUTCDay();
+  }
+
+  get tomorrow() {
+    return this.add(1);
+  }
+
   add(amount, unit = 'day') {
     const factor = unit === 'week' ? 7 * DAY : DAY;
     return new EasyDate(this.#ms + amount * factor);
