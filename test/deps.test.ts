@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { cleanRange, detectDependencyChanges, diffDependencies, directDependencyVersions } from '../src/deps';
+import { cleanRange, detectDependencyChanges, diffDependencies, directDependencyVersions, matchWorkspaces, workspacePatterns } from '../src/deps';
 import { removeDir, tempDir } from './helpers';
 
 describe('dependency versions', () => {
@@ -118,5 +118,103 @@ describe('detectDependencyChanges with yarn and pnpm', () => {
 
   it('finds an upgrade that only changed pnpm-lock.yaml', () => {
     assert.deepEqual(detectDependencyChanges({ base: 'pnpm-base', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13' }]);
+  });
+});
+
+describe('workspaces', () => {
+  it('reads workspace patterns from package.json and pnpm-workspace.yaml', () => {
+    assert.deepEqual(workspacePatterns({ workspaces: ['packages/*', 'apps/web'] }), ['packages/*', 'apps/web']);
+    assert.deepEqual(workspacePatterns({ workspaces: { packages: ['libs/*'] } }), ['libs/*']);
+    const yaml = "packages:\n  - 'packages/*'\n  - \"apps/**\" # every app\n  - '!**/test/**'\ncatalog:\n  - ignored\n";
+    assert.deepEqual(workspacePatterns({}, yaml), ['packages/*', 'apps/**', '!**/test/**']);
+    assert.deepEqual(workspacePatterns(undefined), []);
+  });
+
+  it('matches folders like npm and pnpm do', () => {
+    const folders = ['packages/web', 'packages/api', 'packages/web/node_modules/x', 'apps/site', 'apps/site/admin', 'apps/test/demo', 'docs'];
+    assert.deepEqual(matchWorkspaces(['packages/*'], folders), ['packages/api', 'packages/web']);
+    assert.deepEqual(matchWorkspaces(['./apps/**/', '!**/test/**'], folders), ['apps/site', 'apps/site/admin']);
+    assert.deepEqual(matchWorkspaces(['docs'], folders), ['docs']);
+  });
+});
+
+describe('detectDependencyChanges in workspaces', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const writeJson = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), JSON.stringify(value));
+  };
+  const npmLock = (dayjs: string, webMs: string) => ({
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'mono', workspaces: ['packages/*'] },
+      'node_modules/web': { resolved: 'packages/web', link: true },
+      'node_modules/api': { resolved: 'packages/api', link: true },
+      'node_modules/dayjs': { version: dayjs },
+      'node_modules/ms': { version: '2.0.0' },
+      'packages/web/node_modules/ms': { version: webMs },
+    },
+  });
+  const pnpmLock = (dayjs: string) =>
+    [
+      "lockfileVersion: '9.0'",
+      '',
+      'importers:',
+      '',
+      '  .:',
+      '    dependencies:',
+      '      ms:',
+      '        specifier: ^2.0.0',
+      '        version: 2.0.0',
+      '',
+      '  packages/web:',
+      '    dependencies:',
+      '      dayjs:',
+      '        specifier: ^1.11.0',
+      `        version: ${dayjs}`,
+      '',
+      'packages:',
+      '',
+    ].join('\n');
+
+  before(() => {
+    repo = tempDir('git-workspaces');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    writeJson('package.json', { name: 'mono', workspaces: ['packages/*'], dependencies: { ms: '^2.0.0' } });
+    writeJson('packages/web/package.json', { name: 'web', dependencies: { dayjs: '^1.11.0', ms: '^2.1.0', api: '*' } });
+    writeJson('packages/api/package.json', { name: 'api', dependencies: { dayjs: '^1.11.0' } });
+    writeJson('package-lock.json', npmLock('1.11.10', '2.1.2'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'npm base');
+    git('tag', 'npm-base');
+    writeJson('package-lock.json', npmLock('1.11.13', '2.1.3'));
+    git('commit', '-q', '-am', 'bump dayjs and the nested ms');
+    git('tag', 'npm-head');
+
+    git('rm', '-q', 'package-lock.json');
+    writeJson('package.json', { name: 'mono', dependencies: { ms: '^2.0.0' } });
+    fs.writeFileSync(path.join(repo, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/web'\n");
+    fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), pnpmLock('1.11.10'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'pnpm base');
+    git('tag', 'pnpm-base');
+    fs.writeFileSync(path.join(repo, 'pnpm-lock.yaml'), pnpmLock('1.11.13'));
+  });
+
+  after(() => removeDir(repo));
+
+  it("checks each workspace package's dependencies, merging the same upgrade", () => {
+    assert.deepEqual(detectDependencyChanges({ base: 'npm-base', head: 'npm-head', cwd: repo }), [
+      { name: 'dayjs', from: '1.11.10', to: '1.11.13', workspaces: ['packages/api', 'packages/web'] },
+      { name: 'ms', from: '2.1.2', to: '2.1.3', workspaces: ['packages/web'] },
+    ]);
+  });
+
+  it('reads pnpm workspaces from the importers of pnpm-lock.yaml, in the working tree too', () => {
+    assert.deepEqual(detectDependencyChanges({ base: 'pnpm-base', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13', workspaces: ['packages/web'] }]);
   });
 });
