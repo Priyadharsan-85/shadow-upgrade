@@ -82,6 +82,9 @@ easydate.sortBy = (items, how) => {
 };
 
 /** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
+/** Formats a date that is still being loaded. */
+easydate.formatLater = async (input) => easydate.format(await input);
+
 easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));
 
 /** Keeps the days for which the async check resolves to true. */
