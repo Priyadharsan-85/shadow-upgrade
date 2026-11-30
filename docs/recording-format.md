@@ -39,7 +39,7 @@ other tools.
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested deeper than one level inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested deeper than one level inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
@@ -131,7 +131,8 @@ else is an object with a `$t` tag:
 | `live` | `{ "$t": "live", "id": 2 }`: the library object returned by call 2 |
 | `cycle` | `{ "$t": "cycle", "up": 1 }`: reference to an enclosing container |
 | `callback` | `{ "$t": "callback", "id": 0 }`: a function the app passed as an argument; its answers are in `callbacks[0]` |
-| `function`, `promise` | Cannot be rebuilt; the call is not replayable |
+| `promise` | A promise argument. `settled` (`{ "kind": "return", "value": ... }` or `{ "kind": "throw", "error": ... }`) is how it settled while the call ran; replay passes a promise that settles the same way. Without `settled` the call is not replayable |
+| `function` | Cannot be rebuilt; the call is not replayable |
 | `redacted`, `accessor`, `truncated` | Data intentionally not stored |
 
 ## Session metadata

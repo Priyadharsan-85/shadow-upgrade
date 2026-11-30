@@ -86,8 +86,12 @@ throws.
 
 Each encoding reports three flags:
 
-- `opaque`: contains something that cannot be rebuilt (a function or promise).
-  The call is stored with `replayable: false`.
+- `opaque`: contains something that cannot be rebuilt (a function that is not
+  a callback). The call is stored with `replayable: false`. A promise argument
+  is watched instead: the recorder adds handlers before the library sees it
+  and stores how it settled, so replay can pass a promise that settles the
+  same way. One still pending when the call finishes makes the call
+  unreplayable.
 - `redacted`: a secret was removed ([`redact.ts`](../src/redact.ts)).
 - `lossy`: truncated, getters skipped, or a class instance flattened.
 
