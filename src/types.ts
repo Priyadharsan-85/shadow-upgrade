@@ -25,7 +25,8 @@ export type Tagged =
   | { $t: 'accessor' }
   | { $t: 'truncated' }
   | { $t: 'redacted' }
-  | { $t: 'promise' }
+  /** A promise; `settled` is how it settled while the call ran, when the recorder saw that. */
+  | { $t: 'promise'; settled?: Extract<Outcome, { kind: 'return' } | { kind: 'throw' }> }
   /** A reference to a library object returned by an earlier recorded call. */
   | { $t: 'live'; id: number }
   /** A function the app passed as an argument: entry `id` of the record's `callbacks`. */

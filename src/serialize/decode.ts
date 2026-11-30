@@ -131,8 +131,14 @@ class Decoder {
         return undefined;
       case 'function':
         throw new DecodeError(`Cannot reconstruct function "${value.name || 'anonymous'}"`);
-      case 'promise':
-        throw new DecodeError('Cannot reconstruct a promise');
+      case 'promise': {
+        if (!value.settled) throw new DecodeError('Cannot reconstruct a promise');
+        if (value.settled.kind === 'return') return Promise.resolve(this.decode(value.settled.value));
+        const rejected = Promise.reject(this.decode(value.settled.error));
+        // Handled here so a library that ignores it does not crash the process; awaiting it still throws.
+        rejected.catch(() => undefined);
+        return rejected;
+      }
       case 'callback':
         if (!this.options.callback) throw new DecodeError(`No recorded answers for callback #${value.id}`);
         return this.options.callback(value.id);
