@@ -104,6 +104,12 @@ When the app reads a non-function value from the exports, such as
 }
 ```
 
+A property of a library object returned earlier, such as `date.weekday`, is
+recorded the same way with a `result` target:
+`{ "kind": "result", "parent": 3, "path": ["weekday"] }`. When that value is
+itself a library object, the outcome is a `handle`, and later calls on it refer
+to this record as their `parent`.
+
 Missing properties (`undefined`) and the module-interop probes `__esModule` and
 `then` are not recorded. A value read through a sensitive name anywhere on the
 path, like `settings.password`, is stored as `redacted`. shadow-upgrade 0.2.0

@@ -379,9 +379,10 @@ console.log(renderMarkdown(report));
   best for libraries that compute things: dates, formatting, parsing,
   validation, math, URLs, serialization. Do not record packages that send email
   or write to your database. See [SECURITY.md](SECURITY.md).
-- **Only reads from the package's exports are recorded** (`lib.VERSION`,
-  `lib.defaults.format`). Reading a property of an object returned by a call
-  is seen only through the calls made on it.
+- **Property reads are recorded on the exports** (`lib.VERSION`,
+  `lib.defaults.format`) **and on objects the library returned**
+  (`date.weekday`, `parse(url).searchParams`), one level at a time. Reads the
+  library makes itself, and properties read with symbols, are not.
 - **`review` checks direct `dependencies` and `optionalDependencies`** of the
   root package and, in a workspace project (`workspaces` in package.json or
   `pnpm-workspace.yaml`), of every workspace package. Exact versions come from
