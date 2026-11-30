@@ -73,6 +73,16 @@ easydate.sortBy = (items, how) => {
 /** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
 easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));
 
+/** Keeps the days for which the async check resolves to true. */
+easydate.filterDays = async (start, days, check) => {
+  const kept = [];
+  for (let i = 0; i < days; i++) {
+    const day = easydate(start).add(i).format();
+    if (await check(day)) kept.push(day);
+  }
+  return kept;
+};
+
 easydate.randomId = () => Math.random().toString(36).slice(2);
 
 module.exports = easydate;
