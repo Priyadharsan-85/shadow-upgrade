@@ -34,7 +34,7 @@ const clip = (text: string, max: number): string => (text.length > max ? `${text
  * code, so links, images, HTML and @mentions in it are not rendered. The
  * fence is longer than any run of backticks in the text, so it cannot close early.
  */
-function inlineCode(text: string): string {
+export function inlineCode(text: string): string {
   const flat = text.replace(/\s+/g, ' ');
   const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((run) => run.length));
   const ticks = '`'.repeat(longest + 1);

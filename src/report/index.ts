@@ -1,6 +1,6 @@
 export { renderJson } from './json';
 export type { JsonOptions } from './json';
-export { COMMENT_MARKER, PROJECT_URL, renderMarkdown } from './markdown';
+export { COMMENT_MARKER, inlineCode, PROJECT_URL, renderMarkdown } from './markdown';
 export type { MarkdownOptions } from './markdown';
 export { renderText, shouldUseColor } from './text';
 export type { TextOptions } from './text';
