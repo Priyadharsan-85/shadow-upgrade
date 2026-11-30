@@ -76,7 +76,10 @@ easydate.nextBusinessDay = async (input) => {
   return date.format('DD/MM/YYYY');
 };
 
-easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(b)).valueOf() - easydate(getDate(a)).valueOf());
+easydate.sortBy = (items, how) => {
+  const getDate = typeof how === 'function' ? how : how.by;
+  return [...items].sort((a, b) => easydate(getDate(b)).valueOf() - easydate(getDate(a)).valueOf());
+};
 
 /** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
 easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));

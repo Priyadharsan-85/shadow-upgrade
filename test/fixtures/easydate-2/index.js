@@ -63,8 +63,11 @@ easydate.nextBusinessDay = async (input) => {
   return date.format();
 };
 
-/** Sorts items by the date the callback picks for each one, oldest first. */
-easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(a)).valueOf() - easydate(getDate(b)).valueOf());
+/** Sorts items by the date the callback (or `{ by }`) picks for each one, oldest first. */
+easydate.sortBy = (items, how) => {
+  const getDate = typeof how === 'function' ? how : how.by;
+  return [...items].sort((a, b) => easydate(getDate(a)).valueOf() - easydate(getDate(b)).valueOf());
+};
 
 /** Non-deterministic on purpose: used to test instability detection. */
 /** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
