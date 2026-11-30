@@ -168,3 +168,53 @@ describe('review', () => {
     assert.match(result.stdout, /3 upgraded dependencies have no recordings/);
   });
 });
+
+describe('review in a workspace project', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const writeJson = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), JSON.stringify(value));
+  };
+  const lock = (dayjs: string, lodash: string) => ({
+    lockfileVersion: 3,
+    packages: { 'node_modules/dayjs': { version: dayjs }, 'node_modules/lodash': { version: lodash } },
+  });
+
+  before(() => {
+    repo = tempDir('review-workspaces');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    writeJson('package.json', { name: 'mono', private: true, workspaces: ['packages/*'] });
+    writeJson('packages/web/package.json', { name: 'web', dependencies: { dayjs: '^1.11.0' } });
+    // A folder name is chosen by whoever opens the pull request.
+    writeJson('packages/x`y/package.json', { name: 'odd', dependencies: { lodash: '^4.17.0' } });
+    writeJson('package-lock.json', lock('1.11.10', '4.17.20'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('tag', 'base');
+    writeJson('package-lock.json', lock('1.11.13', '4.17.21'));
+    git('commit', '-q', '-am', 'upgrade');
+    git('tag', 'head');
+    const dir = path.join(repo, '.shadow', 'recordings', 'dayjs@1.11.10');
+    fs.mkdirSync(dir, { recursive: true });
+    const call = { v: 1, id: 1, session: 's', pkg: 'dayjs', version: '1.11.10', target: { kind: 'export', module: 'dayjs', path: ['f'] }, construct: false, async: false, args: [], outcome: { kind: 'return', value: 1 }, replayable: true, exact: true, time: 0 };
+    fs.writeFileSync(path.join(dir, 's.jsonl'), `${JSON.stringify(call)}\n`);
+  });
+
+  after(() => removeDir(repo));
+
+  it("checks workspace packages' dependencies and says where each upgrade is", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const ctx: CliContext = { cwd: repo, env: {}, color: false, stdout: (t) => out.push(t), stderr: (t) => err.push(t) };
+    const fake = fakeAnalyze({ dayjs: 'safe' });
+    const code = await reviewCommand(['--base', 'base', '--head', 'head'], ctx, { analyze: fake.analyze });
+    assert.equal(code, 0, err.join(''));
+    assert.deepEqual(fake.calls.map((options) => [options.pkg, options.recordedVersion]), [['dayjs', '1.11.10']]);
+    assert.match(err.join(''), /checking dayjs 1\.11\.10 → 1\.11\.13 \(in packages\/web\)/);
+    assert.match(out.join(''), /- `lodash` 4\.17\.20 → 4\.17\.21 \(in `` packages\/x`y ``\)/);
+  });
+});
