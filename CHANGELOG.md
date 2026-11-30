@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-11-30)
 
 - `--format json --calls` lists, for every call, the call as text and what it
   returned or threw on the old version (`before`) and the new one (`after`),
