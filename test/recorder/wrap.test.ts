@@ -52,6 +52,9 @@ function makeLibrary() {
     async later(value: number): Promise<number> {
       return value * 2;
     },
+    async doubleLater(value: Promise<number>): Promise<number> {
+      return (await value) * 2;
+    },
     async filterAsync<T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> {
       const kept: T[] = [];
       for (const item of items) if (await keep(item)) kept.push(item);
@@ -228,6 +231,22 @@ describe('Recorder', () => {
     assert.match((records[1] as CallRecord).reason ?? '', /promise had not settled/);
     assert.equal((records[2] as CallRecord).replayable, false);
     assert.match((records[2] as CallRecord).reason ?? '', /returned a function or promise/);
+  });
+
+  it('records how promise arguments settled when the library waits for them', async () => {
+    const { lib, records } = setup();
+    assert.equal(await lib.doubleLater(Promise.resolve(21)), 42);
+    await assert.rejects(lib.doubleLater(Promise.reject(new RangeError('no date'))), /no date/);
+    const pending = new Promise<number>(() => undefined);
+    lib.sameObject(pending, pending); // the library never waits for it
+    const [resolved, rejected, ignored] = records as [CallRecord, CallRecord, CallRecord];
+    assert.equal(resolved.replayable, true);
+    assert.deepEqual(resolved.args, [{ $t: 'promise', settled: { kind: 'return', value: 21 } }]);
+    assert.equal(rejected.replayable, true);
+    const [arg] = rejected.args as [{ $t: 'promise'; settled?: { kind: string } }];
+    assert.equal(arg.settled?.kind, 'throw');
+    assert.equal(ignored.replayable, false);
+    assert.match(ignored.reason ?? '', /had not settled/);
   });
 
   it('logs how async callbacks settled when the library waits for them', async () => {
