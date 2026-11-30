@@ -57,8 +57,13 @@ export type Outcome =
 export interface CallbackInvocation {
   /** The arguments the library passed, encoded with snapshot limits. */
   args: Encoded[];
-  /** What the callback returned to the library, or threw. */
+  /**
+   * What the callback returned to the library, or threw. With `async`, what
+   * the promise it returned resolved to, or rejected with.
+   */
   outcome: Extract<Outcome, { kind: 'return' } | { kind: 'throw' }>;
+  /** The callback returned a promise; `outcome` is how it settled. */
+  async?: true;
 }
 
 /** Everything one callback argument did during a call, in order. */
