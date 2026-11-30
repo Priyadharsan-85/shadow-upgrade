@@ -152,7 +152,13 @@ describe('replay', () => {
     const forgetful: CallRecord = { ...answered, id: 99, callbacks: [{ calls: (answered.callbacks?.[0]?.calls ?? []).slice(1) }] };
 
     const run = await replay({ installDir: v2Dir, records: [forgetful, thrown] });
-    assert.deepEqual(run.outcomes.get(recordKey(forgetful)), { kind: 'skipped', reason: 'the version under test asked a callback something that was not recorded' });
+    // Same version, same questions in the same order: the first one it cannot answer is the one removed.
+    const removed = answered.callbacks?.[0]?.calls[0]?.args;
+    assert.deepEqual(run.outcomes.get(recordKey(forgetful)), {
+      kind: 'skipped',
+      reason: 'the version under test asked a callback something that was not recorded',
+      asked: { callback: 0, args: removed },
+    });
     const rethrown = run.outcomes.get(recordKey(thrown));
     assert.equal(rethrown?.kind, 'throw');
     assert.match(JSON.stringify(rethrown), /no dates today/);

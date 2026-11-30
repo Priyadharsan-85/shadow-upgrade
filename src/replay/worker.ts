@@ -99,8 +99,8 @@ export class ReplaySession {
   private readonly liveIds = new WeakMap<object, number>();
   private readonly requireFromSandbox: NodeJS.Require;
   private readonly encodeOptions: EncodeOptions;
-  /** Set when a callback stand-in could not answer during the current call. */
-  private unanswered = false;
+  /** The first question a callback stand-in could not answer during the current call. */
+  private unanswered: { callback: number; args: Encoded[] } | undefined;
 
   constructor(private readonly job: Pick<ReplayJob, 'installDir' | 'callTimeoutMs' | 'redaction'>) {
     this.requireFromSandbox = createRequire(path.join(job.installDir, 'package.json'));
@@ -159,14 +159,15 @@ export class ReplaySession {
     if (!log) throw new Error(`callback #${id} has no recorded answers`);
     const keys = log.calls.map((call) => JSON.stringify(call.args));
     const used = new Set<number>();
-    const keyOf = (args: unknown[]): string => JSON.stringify(args.map((arg): Encoded => encode(arg, { ...this.encodeOptions, ...CALLBACK_ARG_LIMITS }).value));
+    const encodeArgs = (args: unknown[]): Encoded[] => args.map((arg) => encode(arg, { ...this.encodeOptions, ...CALLBACK_ARG_LIMITS }).value);
     return (...args: unknown[]) => {
-      const key = keyOf(args);
+      const asked = encodeArgs(args);
+      const key = JSON.stringify(asked);
       let index = keys.findIndex((candidate, i) => !used.has(i) && candidate === key);
       if (index < 0) index = keys.indexOf(key);
       const call = log.calls[index];
       if (!call) {
-        this.unanswered = true;
+        this.unanswered ??= { callback: id, args: asked };
         throw new UnansweredCallback(UNANSWERED);
       }
       used.add(index);
@@ -199,10 +200,10 @@ export class ReplaySession {
       base = this.live.get(parentKey);
     }
 
-    this.unanswered = false;
+    this.unanswered = undefined;
     const outcome = await this.run(record, base, args);
     // The library may have caught the error: whatever it did next is not comparable.
-    return this.unanswered ? { kind: 'skipped', reason: UNANSWERED } : outcome;
+    return this.unanswered ? { kind: 'skipped', reason: UNANSWERED, asked: this.unanswered } : outcome;
   }
 
   private async run(record: CallRecord, base: unknown, args: unknown[]): Promise<Outcome> {
