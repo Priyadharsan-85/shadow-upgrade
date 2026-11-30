@@ -5,6 +5,9 @@
 - `--format json --calls` lists, for every call, the call as text and what it
   returned or threw on the old version (`before`) and the new one (`after`),
   so any verdict can be checked by eye. (#36)
+- When the new version calls one of your callbacks with arguments the old one
+  never used, the call is reported as changed ("calls the callback with …")
+  instead of quietly counted as "not replayed". (#37)
 
 ## 0.6.0 (2026-11-30)
 
