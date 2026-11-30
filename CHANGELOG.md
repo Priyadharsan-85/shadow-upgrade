@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-11-30)
 
 - Async callbacks (`filterDays(..., async (day) => ...)`, `pMap(items, async fn)`)
   are recorded and replayed: the stand-in answers with a promise that settles
