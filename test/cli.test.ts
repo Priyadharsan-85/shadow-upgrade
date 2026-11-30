@@ -370,6 +370,40 @@ describe('CLI on an ES module app', () => {
   });
 });
 
+describe('CLI on a library that now calls a callback differently', () => {
+  let app: string;
+  let cache: string;
+
+  before(() => {
+    app = tempDir('app-callback-args');
+    cache = tempDir('cli-cache-callback-args');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'calendar', private: true, dependencies: { easydate: '^2.0.0' } }));
+    // The app keys a lookup by the label easydate passes to its callback.
+    fs.writeFileSync(
+      path.join(app, 'app.js'),
+      `const easydate = require('easydate');\nconst holidays = { '25/12/2026': 'Christmas' };\nconsole.log(easydate.eachDay(${Date.UTC(2026, 11, 24)}, 2, (label) => holidays[label] ?? 'working day'));\n`,
+    );
+    const recorded = cli(['record', '--', 'node', 'app.js'], app);
+    assert.equal(recorded.status, 0, recorded.stderr);
+  });
+
+  after(() => {
+    removeDir(app);
+    removeDir(cache);
+  });
+
+  it('reports the new arguments instead of quietly skipping the call', () => {
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--output', 'report.md'], app);
+    assert.equal(result.status, 0, result.stderr);
+    const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
+    assert.match(report, /`easydate\.eachDay\(\)` · changed/);
+    assert.match(report, /The new version calls the callback with \("12\/24\/2026"\), which the old version never did\./);
+    assert.match(report, /3\.0\.0: calls the callback with \("12\/24\/2026"\)/);
+    assert.match(report, /\| 1 \| 0 \| 1 \| 0 \| 0 \|/, 'changed, not "not replayed"');
+  });
+});
+
 describe('CLI on an upgrade that cannot be verified', () => {
   let app: string;
   let cache: string;

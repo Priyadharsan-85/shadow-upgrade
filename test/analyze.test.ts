@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { analyze, AnalyzeError, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
-import { sandboxSupported } from '../src/replay/runner';
+import { analyze, AnalyzeError, classify, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
+import type { DiffEntry } from '../src/diff/diff';
+import { recordKey, sandboxSupported } from '../src/replay/runner';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
-import type { CallRecord } from '../src/types';
+import type { CallRecord, Outcome } from '../src/types';
 import { fixture, removeDir, tempDir } from './helpers';
 
 const DEC_5 = Date.UTC(2026, 11, 5);
@@ -152,6 +153,21 @@ describe('labels and descriptions', () => {
     exact: true,
     time: 0,
   };
+
+  it('reports a callback asked something new only when the old version answered everything', () => {
+    const record: CallRecord = { ...base, id: 1, target: { kind: 'export', module: 'p', path: ['each'] } };
+    const answered: Outcome = { kind: 'return', value: 1 };
+    const asked: Outcome = { kind: 'skipped', reason: 'asked', asked: { callback: 0, args: ['12/24/2026'] } };
+    const run = (old: Outcome, next: Outcome) => {
+      const at = (outcome: Outcome) => new Map([[recordKey(record), outcome]]);
+      return classify(record, { baselineA: at(old), baselineB: at(old), candidate: at(next) }, 'p.each()', { now: 0 });
+    };
+    const changed = run(answered, asked);
+    assert.equal(changed.status, 'changed');
+    assert.deepEqual(changed.diffs, [{ path: '$callback[0]', kind: 'callback', severity: 'changed', after: { $t: 'array', v: ['12/24/2026'] } }]);
+    assert.equal(describeDiff(changed.diffs[0] as DiffEntry), 'The new version calls the callback with ("12/24/2026"), which the old version never did.');
+    assert.equal(run(asked, asked).status, 'skipped', 'the old version could not be answered either: nothing is known');
+  });
 
   it('labels chains, constructors and deep chains', () => {
     const records: CallRecord[] = [

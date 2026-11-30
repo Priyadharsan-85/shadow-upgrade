@@ -7,6 +7,7 @@
 //   4. toUnix() returns milliseconds instead of seconds.
 //   5. The DEFAULT_FORMAT constant follows the new default.
 //   6. sortBy() sorts newest first.
+//   7. eachDay() is unchanged, but passes dates in the new default format to its callback.
 // daysBetween(), add() and isBefore() are unchanged.
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -76,6 +77,9 @@ easydate.nextBusinessDay = async (input) => {
 };
 
 easydate.sortBy = (items, getDate) => [...items].sort((a, b) => easydate(getDate(b)).valueOf() - easydate(getDate(a)).valueOf());
+
+/** Calls fn with each day's formatted date (in the default format) and collects what it returns. */
+easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));
 
 easydate.randomId = () => Math.random().toString(36).slice(2);
 
