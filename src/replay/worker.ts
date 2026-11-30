@@ -139,7 +139,19 @@ export class ReplaySession {
 
   /** Reads the same property path again, e.g. `lib.defaults.format`. A missing parent throws like in the app. */
   private replayRead(record: CallRecord): Outcome {
-    if (record.target.kind !== 'export') return { kind: 'skipped', reason: 'only reads from the exports are replayed' };
+    if (record.target.kind === 'result') {
+      // A property of a library object returned earlier, e.g. `date.year`.
+      const parentKey = recordKey({ session: record.session, id: record.target.parent });
+      if (!this.live.has(parentKey)) return { kind: 'skipped', reason: 'depends on a library object that was not produced' };
+      try {
+        let value: unknown = this.live.get(parentKey);
+        for (const key of record.target.path) value = (value as Record<string, unknown>)[key];
+        if (isHandle(value)) return this.outcomeOf(record, value);
+        return { kind: 'return', value: encodeRead(value, record.target.path, this.encodeOptions).value };
+      } catch (error) {
+        return notComparable(error) ?? { kind: 'throw', error: encode(error, this.encodeOptions).value };
+      }
+    }
     try {
       let value: unknown = exportBase(this.loadModule(record.target.module), record.target.path);
       for (const key of record.target.path) value = (value as Record<string, unknown>)[key];
