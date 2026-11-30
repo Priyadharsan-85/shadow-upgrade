@@ -17,7 +17,8 @@ Options:
       --dir <folder>        Recordings folder (default: .shadow)
       --format <format>     text, markdown or json (default: text)
       --output <file>       Write the report to a file (a text summary is still printed)
-      --calls               Include every call in JSON output
+      --calls               Include every call in JSON output, with what it
+                            returned or threw on each version
       --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
                             "changed" also fails when nothing could be verified
       --timeout <seconds>   Limit per replay process (default: 120)
