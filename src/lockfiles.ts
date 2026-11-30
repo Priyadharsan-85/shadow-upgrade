@@ -6,8 +6,12 @@
  * caller falls back to the range in package.json.
  */
 
-/** Finds the locked version of a direct dependency declared as `name: range`. */
-export type LockLookup = (name: string, range: string) => string | undefined;
+/**
+ * Finds the locked version of a direct dependency declared as `name: range`.
+ * `importer` is the workspace folder that declares it, relative to the root
+ * (`.` for the root package).
+ */
+export type LockLookup = (name: string, range: string, importer?: string) => string | undefined;
 
 export interface NpmLockfile {
   packages?: Record<string, { version?: string }>;
@@ -31,29 +35,50 @@ const isBlank = (line: string): boolean => line.trim() === '' || line.trimStart(
 
 /** package-lock.json and npm-shrinkwrap.json, lockfile versions 1 to 3. */
 export function npmLookup(lock: NpmLockfile): LockLookup {
-  return (name) => exact(lock.packages?.[`node_modules/${name}`]?.version ?? lock.dependencies?.[name]?.version);
+  return (name, _range, importer = '.') => {
+    // A workspace's own copy (a different version than the root's) is nested under its folder.
+    const nested = importer === '.' ? undefined : lock.packages?.[`${importer}/node_modules/${name}`]?.version;
+    return exact(nested ?? lock.packages?.[`node_modules/${name}`]?.version ?? lock.dependencies?.[name]?.version);
+  };
 }
 
 /**
  * pnpm-lock.yaml: v5 (`name: 1.2.3_peer@1`), v6 (top-level `dependencies:` with
- * `specifier`/`version`) and v9 (the same under `importers: .:`).
+ * `specifier`/`version`) and v9 (the same under `importers: .:`). Workspace
+ * lockfiles list each workspace folder under `importers:`.
  */
 export function pnpmLookup(text: string): LockLookup {
   const lines = text.split(/\r?\n/);
-  let start = 0;
-  let end = lines.length;
-  let base = 0;
+  const hasImporters = lines.some((line) => /^importers:\s*$/.test(line));
+  const cache = new Map<string, Map<string, string>>();
+  const versionsOf = (importer: string): Map<string, string> => {
+    let versions = cache.get(importer);
+    if (!versions) {
+      versions = hasImporters ? importerVersions(lines, importer) : importer === '.' ? sectionVersions(lines, 0, lines.length, 0) : new Map<string, string>();
+      cache.set(importer, versions);
+    }
+    return versions;
+  };
+  // Strip peer suffixes: `1.2.3(react@18.2.0)` (v6+) and `1.2.3_react@18.2.0` (v5).
+  return (name, _range, importer = '.') => exact(versionsOf(importer).get(name)?.replace(/[(_].*$/, ''));
+}
 
+/** The versions listed for one `importers:` entry (v6 workspaces, v9). */
+function importerVersions(lines: string[], importer: string): Map<string, string> {
   const importers = lines.findIndex((line) => /^importers:\s*$/.test(line));
-  if (importers >= 0) {
-    const root = lines.findIndex((line, i) => i > importers && /^ {2}(\.|'\.'|"\.")\s*:\s*$/.test(line));
-    if (root < 0) return () => undefined;
-    start = root + 1;
-    end = lines.findIndex((line, i) => i > root && !isBlank(line) && indentOf(line) <= 2);
-    if (end < 0) end = lines.length;
-    base = 4;
-  }
+  const header = lines.findIndex((line, i) => {
+    if (i <= importers || indentOf(line) !== 2) return false;
+    const match = /^ {2}(.+?)\s*:\s*$/.exec(line);
+    return !!match && unquote(match[1] ?? '') === importer;
+  });
+  if (header < 0) return new Map();
+  let end = lines.findIndex((line, i) => i > header && !isBlank(line) && indentOf(line) <= 2);
+  if (end < 0) end = lines.length;
+  return sectionVersions(lines, header + 1, end, 4);
+}
 
+/** `dependencies:` and `optionalDependencies:` at indent `base`, between `start` and `end`. */
+function sectionVersions(lines: string[], start: number, end: number, base: number): Map<string, string> {
   const versions = new Map<string, string>();
   for (const section of ['dependencies', 'optionalDependencies']) {
     const header = lines.findIndex((line, i) => i >= start && i < end && line === `${' '.repeat(base)}${section}:`);
@@ -77,8 +102,7 @@ export function pnpmLookup(text: string): LockLookup {
       }
     }
   }
-  // Strip peer suffixes: `1.2.3(react@18.2.0)` (v6+) and `1.2.3_react@18.2.0` (v5).
-  return (name) => exact(versions.get(name)?.replace(/[(_].*$/, ''));
+  return versions;
 }
 
 /**
