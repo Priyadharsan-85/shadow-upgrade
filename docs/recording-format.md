@@ -39,7 +39,7 @@ other tools.
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested inside an argument, a callback called more than 1000 times or returning a promise); `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument, a function nested deeper than one level inside an argument, a callback called more than 1000 times or returning a promise); `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
@@ -67,8 +67,10 @@ identify the question) and what the callback returned or threw:
 
 Replay passes a stand-in that gives the library the recorded answer for the
 same arguments. When the version under test asks something that was never
-recorded, the call is skipped as "not replayed". Functions nested inside other
-arguments (`{ transform: fn }`) are still not replayable.
+recorded, the call is skipped as "not replayed". A function directly inside a
+plain object or array argument (`{ key: fn }`, `[step1, step2]`) is a callback
+too, so `{ "$t": "callback", "id": 0 }` can appear inside an argument; deeper
+functions (`{ a: { b: fn } }`) are not replayable.
 
 ### Property reads
 
