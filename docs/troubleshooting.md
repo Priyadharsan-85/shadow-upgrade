@@ -12,8 +12,10 @@ usual causes in the order worth checking.
    project without a `package.json`, needs `--packages`:
    `shadow-upgrade record -p dayjs -- npm test`.
 2. **Your code never loads it; another package does.** Only calls made by your
-   own code are recorded, not calls between packages in `node_modules`. Add
-   `--include-dependencies` to record those too.
+   own code are recorded, not calls between packages in `node_modules`. With
+   `--debug` the recorder says so:
+   `not recording dayjs where another package (some-wrapper) loads it`. Add
+   `--include-dependencies` to record those calls too.
 3. **The package is loaded with `import` on an older Node.** ES module imports
    are recorded on Node 22.15+ / 23.5+. On older versions, the message says so
    and only `require()` is recorded.
