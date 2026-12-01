@@ -18,6 +18,32 @@ export interface NoiseOptions {
   now?: number;
   /** How far from now a value may be and still count as "the current time". */
   windowMs?: number;
+  /**
+   * Values the app passed to the call (see `inputValues`). A timestamp that
+   * came in as an argument is data, not the clock, however close to now it is.
+   */
+  inputs?: ReadonlySet<string>;
+}
+
+/** A comparable key for a primitive or a date, or undefined for anything else. */
+function valueKey(value: Encoded | undefined): string | undefined {
+  if (typeof value === 'number' || typeof value === 'string') return `${typeof value}:${value}`;
+  if (value !== null && typeof value === 'object' && value.$t === 'date' && value.v !== null) return `number:${value.v}`;
+  return undefined;
+}
+
+/** Keys of the numbers, strings and dates inside encoded values, e.g. a call's arguments. */
+export function inputValues(values: readonly Encoded[], limit = 10_000): Set<string> {
+  const keys = new Set<string>();
+  const stack: unknown[] = [...values];
+  while (stack.length > 0 && keys.size < limit) {
+    const value = stack.pop();
+    const key = valueKey(value as Encoded);
+    if (key !== undefined) keys.add(key);
+    else if (Array.isArray(value)) stack.push(...value);
+    else if (value !== null && typeof value === 'object') stack.push(...Object.values(value));
+  }
+  return keys;
 }
 
 const DAY = 86_400_000;
@@ -50,16 +76,27 @@ export function isNoise(entry: DiffEntry, options: NoiseOptions = {}): boolean {
   const now = options.now ?? Date.now();
   const windowMs = options.windowMs ?? DAY;
   const { before, after } = entry;
+  // Values the app passed in are data, not the current time or a fresh random id.
+  const inputs = options.inputs;
+  if (inputs && [before, after].some((value) => inputs.has(valueKey(value as Encoded) ?? ''))) return false;
   if (typeof before === 'string' && typeof after === 'string' && UUID.test(before) && UUID.test(after)) return true;
   const form = timeForm(before, now, windowMs);
   // Same representation, slightly different moment: noise. A change of unit (seconds -> ms) is real.
   return form !== undefined && form === timeForm(after, now, windowMs);
 }
 
-/** Splits entries into real differences and noise. */
+/**
+ * Splits entries into real differences and noise. When a new value equals an
+ * old value found elsewhere in the result, values were reordered or swapped:
+ * that is a real change, not a clock that moved.
+ */
 export function partitionNoise(entries: readonly DiffEntry[], options: NoiseOptions = {}): { real: DiffEntry[]; noise: DiffEntry[] } {
+  const olds = new Set(entries.map((entry) => valueKey(entry.before as Encoded)).filter((key): key is string => key !== undefined));
   const real: DiffEntry[] = [];
   const noise: DiffEntry[] = [];
-  for (const entry of entries) (isNoise(entry, options) ? noise : real).push(entry);
+  for (const entry of entries) {
+    const moved = entry.kind === 'changed' && olds.has(valueKey(entry.after as Encoded) ?? '');
+    (!moved && isNoise(entry, options) ? noise : real).push(entry);
+  }
   return { real, noise };
 }
