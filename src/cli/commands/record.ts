@@ -4,6 +4,7 @@ import path from 'node:path';
 import { displayPath } from '../../callsite';
 import { readPackageJson } from '../../pkg';
 import { ENV } from '../../recorder/config';
+import { PROJECT_URL } from '../../report';
 import { listRecorded } from '../../recordings';
 import { quoteShellArg } from '../../replay/install';
 import { parseFlags, parsePositiveInt, parseSampleRate, recordingsDir, UsageError, type CliContext } from '../context';
@@ -30,6 +31,9 @@ Examples:
   shadow-upgrade record -p dayjs,lodash -- node server.js
   shadow-upgrade record --sample 5% -- node server.js
 `;
+
+/** The troubleshooting guide's section for an empty recording. */
+export const TROUBLESHOOTING_URL = `${PROJECT_URL}/blob/main/docs/troubleshooting.md#no-calls-were-recorded`;
 
 /** Why nothing may have been recorded, for this Node version. */
 export function noCallsHint(hasModuleHooks = typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function'): string {
@@ -109,7 +113,7 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
 
   const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg));
   if (recorded.length === 0) {
-    ctx.stderr(`shadow-upgrade: no calls were recorded. ${noCallsHint()}\n`);
+    ctx.stderr(`shadow-upgrade: no calls were recorded. ${noCallsHint()}\nSee ${TROUBLESHOOTING_URL}\n`);
   } else {
     for (const entry of recorded) {
       ctx.stderr(`shadow-upgrade: ${entry.pkg}@${entry.version}: ${entry.calls} calls (${entry.replayable} replayable) in ${entry.sessions} session(s)\n`);
