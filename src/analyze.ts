@@ -91,8 +91,17 @@ export interface Report {
    * ships one and changes were found. Read from the installed files only.
    */
   changelog?: Changelog;
+  /** Why calls were not compared: each distinct reason with its count, most common first. */
+  reasons?: ReasonCount[];
   generatedAt: string;
   durationMs: number;
+}
+
+/** One reason calls were not compared, e.g. "blocked by the replay sandbox", and how many. */
+export interface ReasonCount {
+  status: Extract<CallStatus, 'unstable' | 'skipped' | 'unreachable'>;
+  reason: string;
+  calls: number;
 }
 
 export interface AnalyzeOptions {
@@ -326,6 +335,20 @@ export function totalsOf(verdicts: readonly CallVerdict[]): Totals {
   return totals;
 }
 
+/** Groups the calls that were not compared by status and reason, most common first. */
+export function reasonsOf(verdicts: readonly CallVerdict[]): ReasonCount[] {
+  const counts = new Map<string, ReasonCount>();
+  for (const verdict of verdicts) {
+    if (verdict.status !== 'unstable' && verdict.status !== 'skipped' && verdict.status !== 'unreachable') continue;
+    const reason = verdict.reason ?? 'no reason given';
+    const key = `${verdict.status}\0${reason}`;
+    const entry = counts.get(key) ?? { status: verdict.status, reason, calls: 0 };
+    entry.calls++;
+    counts.set(key, entry);
+  }
+  return [...counts.values()].sort((a, b) => b.calls - a.calls || a.status.localeCompare(b.status) || a.reason.localeCompare(b.reason));
+}
+
 export function verdictOf(groups: readonly ChangeGroup[], totals: Totals): Verdict {
   if (groups.some((group) => group.severity === 'breaking')) return 'breaking';
   if (groups.some((group) => group.severity === 'changed')) return 'review';
@@ -387,6 +410,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
   const verdicts = loaded.records.map((record) => classify(record, replays, label(record), { now, floatTolerance: options.floatTolerance }));
   const groups = groupChanges(verdicts, options.maxExamples, makeCallRenderer(loaded.records));
   const totals = totalsOf(verdicts);
+  const reasons = reasonsOf(verdicts);
   const changelog = groups.length > 0 ? readChangelog(packageDir(toInstall.dir, options.pkg), fromInstall.version, toInstall.version) : undefined;
   for (const group of groups) {
     const name = memberName(group.label, options.pkg);
@@ -403,6 +427,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
     groups,
     warnings: [...new Set(warnings)],
     ...(changelog ? { changelog } : {}),
+    ...(reasons.length > 0 ? { reasons } : {}),
     generatedAt: new Date(now).toISOString(),
     durationMs: Date.now() - started,
     verdicts,
