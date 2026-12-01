@@ -71,6 +71,13 @@ function makeLibrary() {
       if (options.mark) (options as { seen?: boolean }).seen = true;
       return [...items].sort((a, b) => options.key(a) - options.key(b));
     },
+    runHooks(value: number, options: { hooks: { before: (n: number) => number; after?: { last: (n: number) => number } } }): number {
+      const before = options.hooks.before(value);
+      return options.hooks.after ? options.hooks.after.last(before) : before;
+    },
+    deep(options: { a: { b: { c: { fn: () => number } } } }): number {
+      return options.a.b.c.fn();
+    },
     pipe(value: number, steps: ((n: number) => number)[]): number {
       return steps.reduce((acc, step) => step(acc), value);
     },
@@ -299,6 +306,25 @@ describe('Recorder', () => {
       pipe.callbacks?.map((log) => log.calls),
       [[{ args: [2], outcome: { kind: 'return', value: 3 } }], [{ args: [3], outcome: { kind: 'return', value: 30 } }]],
     );
+  });
+
+  it('logs callbacks nested a few levels inside options, and stops deeper than that', () => {
+    const { lib, records } = setup();
+    const options = { hooks: { before: (n: number) => n + 1, after: Object.freeze({ last: (n: number) => n * 10 }) } };
+    assert.equal(lib.runHooks(1, options), 20);
+    assert.equal(lib.deep({ a: { b: { c: { fn: () => 7 } } } }), 7);
+    const [hooks, deep] = records as [CallRecord, CallRecord];
+    assert.equal(hooks.replayable, true);
+    assert.deepEqual(hooks.args[1], {
+      $t: 'object',
+      v: { hooks: { $t: 'object', v: { before: { $t: 'callback', id: 0 }, after: { $t: 'object', v: { last: { $t: 'callback', id: 1 } } } } } },
+    });
+    assert.deepEqual(
+      hooks.callbacks?.map((log) => log.calls),
+      [[{ args: [1], outcome: { kind: 'return', value: 2 } }], [{ args: [2], outcome: { kind: 'return', value: 20 } }]],
+    );
+    assert.equal(Object.isFrozen(options.hooks.after), true, "the app's objects are untouched");
+    assert.equal(deep.replayable, false, 'four levels down is too deep');
   });
 
   it('copies an options object only when it holds app functions and the call is recorded', () => {
