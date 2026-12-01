@@ -60,8 +60,9 @@ counts these as changes. Common causes:
 
 ### Many calls are `not replayed`
 
-The JSON report (`--format json --calls`) gives the reason for each call. The
-usual ones:
+The report lists the reasons under the totals, most common first (in pull
+request comments, under "Why N calls were not compared"). The JSON report
+(`--format json --calls`) gives the reason for each call. The usual ones:
 
 | Reason | What it means |
 | --- | --- |
