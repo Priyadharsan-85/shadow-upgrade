@@ -35,6 +35,8 @@ const SNAPSHOT_LIMITS: EncodeOptions = { maxDepth: 4, maxItems: 50, maxString: 2
 export const MAX_CALLBACK_CALLS = 1000;
 /** Options objects and arrays larger than this are passed as they are, not searched for callbacks. */
 const MAX_NESTED_CALLBACK_KEYS = 100;
+/** How deep inside an argument app functions are found: `arg.a.b.fn` is depth 3. */
+const MAX_NESTED_CALLBACK_DEPTH = 3;
 
 /** A callback whose invocations are being logged for one running call. */
 interface ActiveCallback {
@@ -417,12 +419,13 @@ export class Recorder {
 
   /**
    * For an options object or array holding app functions (`{ key: fn }`,
-   * `[step1, step2]`): a shallow copy with those functions replaced by their
-   * logging stand-ins, so they are replayed like top-level callbacks. Only
-   * plain containers with data properties are copied; the app's own object is
+   * `[step1, step2]`, or up to 3 levels down: `{ hooks: { onDay: fn } }`): a
+   * copy with those functions replaced by their logging stand-ins, so they are
+   * replayed like top-level callbacks. Only plain containers with data
+   * properties on the way to a function are copied; the app's own objects are
    * never changed. Returns undefined when there is nothing to replace.
    */
-  private withCallbacks(raw: object): object | undefined {
+  private withCallbacks(raw: object, depth = 1): object | undefined {
     const isArray = Array.isArray(raw);
     const proto: unknown = Object.getPrototypeOf(raw);
     if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return undefined;
@@ -431,20 +434,31 @@ export class Recorder {
     const descriptors = keys.map((key) => [key, Reflect.getOwnPropertyDescriptor(raw, key)] as const);
     // A getter could have side effects and an accessor cannot be copied faithfully.
     if (descriptors.some(([, d]) => !d || !('value' in d))) return undefined;
-    let replaced = false;
+    const inside: unknown[] = [];
     const passed = descriptors.map(([key, d]) => {
-      if (typeof d?.value !== 'function') return [key, d] as const;
-      const value = this.passArg(d.value);
-      if (this.isCallbackProxy(value)) replaced = true;
-      return [key, { ...d, value }] as const;
+      const original: unknown = d?.value;
+      if (typeof original === 'function') {
+        const value = this.passArg(original);
+        if (this.isCallbackProxy(value)) inside.push(value);
+        return [key, { ...d, value }] as const;
+      }
+      // `{ hooks: { onDay: fn } }`: copy the containers on the way to a function, a few levels deep.
+      if (depth < MAX_NESTED_CALLBACK_DEPTH && typeof original === 'object' && original !== null && !this.ids.has(original)) {
+        const copy = this.withCallbacks(this.unwrap(original), depth + 1);
+        if (copy) {
+          inside.push(...(this.nestedCallbacks.get(copy) ?? []));
+          return [key, { ...d, value: copy }] as const;
+        }
+      }
+      return [key, d] as const;
     });
-    if (!replaced) return undefined;
+    if (inside.length === 0) return undefined;
     const copy: object = isArray ? new Array((raw as unknown[]).length) : Object.create(proto as object | null);
     for (const [key, d] of passed) Object.defineProperty(copy, key, d as PropertyDescriptor);
     if (Object.isFrozen(raw)) Object.freeze(copy);
     else if (Object.isSealed(raw)) Object.seal(copy);
     else if (!Object.isExtensible(raw)) Object.preventExtensions(copy);
-    this.nestedCallbacks.set(copy, passed.map(([, d]) => d?.value).filter((value) => this.isCallbackProxy(value)));
+    this.nestedCallbacks.set(copy, inside);
     return copy;
   }
 
