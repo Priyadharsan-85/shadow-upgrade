@@ -1,0 +1,134 @@
+/**
+ * The upgrade study: runs `analyze` over a list of recorded upgrades and
+ * summarises what was found, so results can be compared across many projects.
+ *
+ * Cases only point at recordings that already exist; the study never runs a
+ * project's code itself. Replays run sandboxed, as in `check`.
+ */
+import path from 'node:path';
+import { analyze, type AnalyzeOptions, type Report, type Totals, type Verdict } from './analyze';
+import type { Source } from './replay/install';
+
+export interface StudyCase {
+  /** A short name for the table, e.g. "quickcart: easydate 2 → 3". Defaults to `pkg`. */
+  name?: string;
+  pkg: string;
+  /** Recordings root (the folder that contains `recordings/`), relative to the cases file. */
+  dir: string;
+  /** The baseline: an npm version, or a local folder with `fromDir`. Defaults to the recorded version. */
+  from?: string;
+  fromDir?: string;
+  /** The version to check: an npm version, or a local folder with `toDir`. */
+  to?: string;
+  toDir?: string;
+}
+
+export interface StudyRow {
+  name: string;
+  pkg: string;
+  from?: string;
+  to?: string;
+  verdict?: Verdict;
+  totals?: Totals;
+  /** Labels of the changed groups, most severe first. */
+  changes: string[];
+  durationMs?: number;
+  /** Why the case could not be checked. */
+  error?: string;
+}
+
+export interface StudyOptions {
+  /** Folder that relative paths in the cases are resolved against. */
+  base: string;
+  /** Limit per replay process. */
+  timeoutMs?: number;
+  /** Where installed versions are kept between cases. */
+  cacheDir?: string;
+  /** Replaced in tests. */
+  analyze?: (options: AnalyzeOptions) => Promise<Report>;
+  /** Called before each case, e.g. to print progress. */
+  onCase?: (item: StudyCase, index: number) => void;
+}
+
+/** Checks that a parsed cases file is a list of cases; returns a readable problem otherwise. */
+export function validateCases(value: unknown): StudyCase[] {
+  if (!Array.isArray(value)) throw new Error('The cases file must contain a JSON array of cases.');
+  return value.map((item: unknown, i) => {
+    const entry = item as Partial<StudyCase> | null;
+    const where = `Case ${i + 1}`;
+    if (typeof entry !== 'object' || entry === null) throw new Error(`${where} is not an object.`);
+    if (typeof entry.pkg !== 'string' || entry.pkg === '') throw new Error(`${where} needs "pkg".`);
+    if (typeof entry.dir !== 'string' || entry.dir === '') throw new Error(`${where} needs "dir", the folder with its recordings.`);
+    if ((entry.to === undefined) === (entry.toDir === undefined)) throw new Error(`${where} needs exactly one of "to" and "toDir".`);
+    if (entry.from !== undefined && entry.fromDir !== undefined) throw new Error(`${where} has both "from" and "fromDir".`);
+    return entry as StudyCase;
+  });
+}
+
+function source(spec: string | undefined, dir: string | undefined, base: string): Source | undefined {
+  if (dir !== undefined) return { kind: 'dir', path: path.resolve(base, dir) };
+  return spec !== undefined ? { kind: 'npm', spec } : undefined;
+}
+
+/** Runs every case one after another; a case that fails is reported, not thrown. */
+export async function runStudy(cases: StudyCase[], options: StudyOptions): Promise<StudyRow[]> {
+  const run = options.analyze ?? analyze;
+  const rows: StudyRow[] = [];
+  for (const [index, item] of cases.entries()) {
+    options.onCase?.(item, index);
+    const name = item.name ?? item.pkg;
+    const to = source(item.to, item.toDir, options.base) as Source;
+    const from = source(item.from, item.fromDir, options.base);
+    try {
+      const report = await run({
+        pkg: item.pkg,
+        dir: path.resolve(options.base, item.dir),
+        to,
+        ...(from ? { from } : {}),
+        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options.cacheDir ? { install: { cacheDir: options.cacheDir } } : {}),
+      });
+      rows.push({
+        name,
+        pkg: item.pkg,
+        from: report.from.version,
+        to: report.to.version,
+        verdict: report.verdict,
+        totals: report.totals,
+        changes: report.groups.map((group) => group.label),
+        durationMs: report.durationMs,
+      });
+    } catch (error) {
+      rows.push({ name, pkg: item.pkg, changes: [], error: ((error as Error).message ?? String(error)).split('\n')[0] ?? 'failed' });
+    }
+  }
+  return rows;
+}
+
+const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+
+/** A Markdown summary: one row per case, then totals across the study. */
+export function studyMarkdown(rows: StudyRow[]): string {
+  const lines = [
+    '| Case | Upgrade | Verdict | Compared | Changed | Unstable | Not replayed | Changes found |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
+  ];
+  for (const row of rows) {
+    if (row.error !== undefined || !row.totals) {
+      lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` | error | | | | | ${cell(row.error ?? 'no result')} |`);
+      continue;
+    }
+    const t = row.totals;
+    const changes = row.changes.length > 0 ? row.changes.map((label) => `\`${cell(label)}\``).join(', ') : '—';
+    lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` ${row.from} → ${row.to} | ${row.verdict} | ${t.compared} | ${t.changed} | ${t.unstable} | ${t.skipped + t.unreachable} | ${changes} |`);
+  }
+  const done = rows.filter((row) => row.totals);
+  const sum = (key: keyof Totals) => done.reduce((total, row) => total + (row.totals?.[key] ?? 0), 0);
+  const flagged = done.filter((row) => row.verdict === 'breaking' || row.verdict === 'review').length;
+  lines.push(
+    '',
+    `${rows.length} upgrade${rows.length === 1 ? '' : 's'}, ${done.length} checked, ${flagged} with behaviour changes. ` +
+      `${sum('compared')} calls compared, ${sum('changed')} changed, ${sum('unstable')} unstable, ${sum('skipped') + sum('unreachable')} not replayed.`,
+  );
+  return `${lines.join('\n')}\n`;
+}
