@@ -5,6 +5,9 @@
 - Reports say why calls were not compared: each reason for unstable and not
   replayed calls with its count, under the totals in the terminal and in a
   collapsed section of the pull request comment (`reasons` in JSON). (#70)
+- `record --debug` says when a tracked package is loaded only by another
+  package, and that `--include-dependencies` records it: the most common reason
+  for an empty recording. (#72)
 
 ## 0.10.2 (2026-12-01)
 
