@@ -1,6 +1,6 @@
 import { memberName, readChangelog, relatedLines, type Changelog, type RelatedLine } from './changelog';
 import { compareSeverity, diffOutcomes, maxSeverity, typeOf, type DiffEntry, type Severity } from './diff/diff';
-import { partitionNoise } from './diff/noise';
+import { inputValues, partitionNoise } from './diff/noise';
 import { packageDir } from './pkg';
 import { preview, previewArgs, previewOutcome } from './preview';
 import { loadRecordings } from './recordings';
@@ -198,8 +198,8 @@ export function describeDiff(entry: DiffEntry, subject = 'The return value'): st
 
 const normalizePath = (path: string): string => path.replace(/\[\d+\]/g, '[*]');
 
-function significant(entries: DiffEntry[], now: number): DiffEntry[] {
-  return partitionNoise(entries, { now }).real.filter((entry) => entry.severity !== 'info');
+function significant(entries: DiffEntry[], now: number, inputs: ReadonlySet<string>): DiffEntry[] {
+  return partitionNoise(entries, { now, inputs }).real.filter((entry) => entry.severity !== 'info');
 }
 
 interface Replays {
@@ -222,15 +222,17 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
   });
 
   if (!record.replayable) return verdict('skipped', record.reason ?? 'not replayable');
+  // Timestamps the app passed in are data: they never count as "the current time".
+  const inputs = inputValues(record.args);
   const a = replays.baselineA.get(key);
   const b = replays.baselineB.get(key);
   const c = replays.candidate.get(key);
   if (!a || !b) return verdict('skipped', 'replay did not finish');
   if (a.kind === 'skipped') return verdict('skipped', a.reason);
-  if (b.kind === 'skipped' || significant(diffOutcomes(a, b), options.now).length > 0) {
+  if (b.kind === 'skipped' || significant(diffOutcomes(a, b), options.now, inputs).length > 0) {
     return verdict('unstable', 'gives a different result on every run (time, randomness or shared state)', { baseline: a });
   }
-  if (record.exact && record.outcome.kind !== 'skipped' && significant(diffOutcomes(record.outcome, a), options.now).length > 0) {
+  if (record.exact && record.outcome.kind !== 'skipped' && significant(diffOutcomes(record.outcome, a), options.now, inputs).length > 0) {
     return verdict('unstable', 'the recorded result could not be reproduced on the old version (it depends on setup the replay cannot see)', { baseline: a });
   }
   if (!c) return verdict('skipped', 'replay did not finish', { baseline: a });
@@ -242,7 +244,7 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
   }
   if (c.kind === 'skipped') return verdict('unreachable', c.reason, { baseline: a, candidate: c });
 
-  const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now });
+  const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now, inputs });
   if (real.length === 0) return verdict(noise.length > 0 ? 'noise' : 'same', undefined, { baseline: a, candidate: c });
   const severity = maxSeverity(real);
   return verdict(severity === 'info' ? 'minor' : 'changed', undefined, { diffs: real, baseline: a, candidate: c });
