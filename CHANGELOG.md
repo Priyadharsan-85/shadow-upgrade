@@ -8,6 +8,11 @@
   on the object. (#53)
 - Callbacks nested up to three levels inside options (`{ hooks: { onDay: fn } }`,
   `{ steps: [f, g] }`) are replayed, not only those directly inside. (#55)
+- A [troubleshooting guide](docs/troubleshooting.md), organised by the
+  messages the CLI prints. `record` links to it when nothing was recorded. (#57)
+- `scripts/study.js` checks a list of recorded upgrades and writes a results
+  table, the first step of the roadmap study. See [docs/study.md](docs/study.md).
+  (#59)
 
 ## 0.9.0 (2026-11-30)
 
