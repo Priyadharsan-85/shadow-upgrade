@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { directDependencyVersions } from '../src/deps';
-import { lookupFor, pnpmLookup, yarnLookup, type LockfileName } from '../src/lockfiles';
+import { lookupFor, npmLookup, pnpmLookup, yarnLookup, type LockfileName } from '../src/lockfiles';
 import type { PackageJson } from '../src/pkg';
 import { fixture } from './helpers';
 
@@ -68,6 +68,45 @@ describe('lockfiles', () => {
     );
     assert.equal(lookup('ms', '^2.0.0'), '2.1.3');
     assert.equal(lookup('dayjs', '^1.0.0'), undefined);
+  });
+
+  it('reads the importer of each pnpm workspace folder, quoted or not', () => {
+    const lookup = pnpmLookup(
+      [
+        'importers:',
+        '  .:',
+        '    dependencies:',
+        '      ms:',
+        '        specifier: ^2.0.0',
+        '        version: 2.1.3',
+        '  packages/a:',
+        '    dependencies:',
+        '      dayjs:',
+        '        specifier: ^1.0.0',
+        '        version: 1.11.13',
+        "  'packages/b':",
+        '    optionalDependencies:',
+        '      dayjs:',
+        '        specifier: ^1.10.0',
+        '        version: 1.10.8',
+      ].join('\n'),
+    );
+    assert.equal(lookup('dayjs', '^1.0.0', 'packages/a'), '1.11.13');
+    assert.equal(lookup('dayjs', '^1.10.0', 'packages/b'), '1.10.8');
+    assert.equal(lookup('ms', '^2.0.0', 'packages/a'), undefined, 'a workspace does not see the root importer');
+    assert.equal(lookup('dayjs', '^1.0.0', 'packages/missing'), undefined);
+  });
+
+  it("prefers a workspace's nested copy in package-lock.json, then the hoisted one", () => {
+    const lookup = npmLookup({
+      packages: {
+        'node_modules/dayjs': { version: '1.11.13' },
+        'packages/old/node_modules/dayjs': { version: '1.10.8' },
+      },
+    });
+    assert.equal(lookup('dayjs', '^1.10.0', 'packages/old'), '1.10.8');
+    assert.equal(lookup('dayjs', '^1.11.0', 'packages/new'), '1.11.13');
+    assert.equal(lookup('dayjs', '^1.11.0'), '1.11.13');
   });
 
   it('matches yarn entries with several ranges, and falls back to a single candidate', () => {
