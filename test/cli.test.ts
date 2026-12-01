@@ -437,3 +437,33 @@ describe('CLI on an upgrade that cannot be verified', () => {
     assert.equal(check('--fail-on', 'changed').status, 1);
   });
 });
+
+describe('recording a package that only another package loads', () => {
+  let app: string;
+
+  before(() => {
+    app = tempDir('wrapped');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    const wrapper = path.join(app, 'node_modules', 'wrapper');
+    fs.mkdirSync(wrapper, { recursive: true });
+    fs.writeFileSync(path.join(wrapper, 'package.json'), JSON.stringify({ name: 'wrapper', version: '1.0.0', main: 'index.js' }));
+    fs.writeFileSync(path.join(wrapper, 'index.js'), "const easydate = require('easydate');\nmodule.exports = (ms) => easydate.format(ms);\n");
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'shop', private: true, dependencies: { easydate: '^2.0.0', wrapper: '^1.0.0' } }));
+    fs.writeFileSync(path.join(app, 'app.js'), "console.log(require('wrapper')(Date.UTC(2026, 11, 5)));\n");
+  });
+
+  after(() => removeDir(app));
+
+  it('says why with --debug, and records it with --include-dependencies', () => {
+    const skipped = cli(['record', '--debug', '-p', 'easydate', '--', 'node', 'app.js'], app);
+    assert.equal(skipped.status, 0, skipped.stderr);
+    assert.match(skipped.stdout, /05\/12\/2026/);
+    assert.match(skipped.stderr, /\[shadow-upgrade\] not recording easydate where another package \(wrapper\) loads it; only your own code is recorded\. Add --include-dependencies/);
+    assert.equal(skipped.stderr.match(/not recording easydate/g)?.length, 1, 'said once');
+    assert.match(skipped.stderr, /no calls were recorded/);
+
+    const included = cli(['record', '--include-dependencies', '-p', 'easydate', '--', 'node', 'app.js'], app);
+    assert.equal(included.status, 0, included.stderr);
+    assert.match(included.stderr, /easydate@2\.0\.0: 1 calls/);
+  });
+});
