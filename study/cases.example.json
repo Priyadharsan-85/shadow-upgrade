@@ -1,0 +1,9 @@
+[
+  {
+    "name": "quickcart: easydate 2 → 3",
+    "pkg": "easydate",
+    "dir": "../examples/quickcart/.shadow",
+    "fromDir": "../test/fixtures/easydate-2",
+    "toDir": "../test/fixtures/easydate-3"
+  }
+]
