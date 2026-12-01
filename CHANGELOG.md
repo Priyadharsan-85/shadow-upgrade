@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-01)
 
 - Values the app reads from objects a library returned (`date.weekday`,
   `parse(url).searchParams`) are recorded and replayed, so a changed field is
