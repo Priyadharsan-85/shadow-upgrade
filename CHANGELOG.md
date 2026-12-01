@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a date computed from an argument (`add(today, 1)`) could still be hidden
+  as time noise when it was close to now. Values the old version gives that were
+  also in the recorded result now count as data. (#65)
+
 ## 0.10.1 (2026-12-01)
 
 - Fixed: reordered or swapped timestamps close to today (for example sorting
