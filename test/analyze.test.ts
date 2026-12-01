@@ -178,6 +178,22 @@ describe('labels and descriptions', () => {
     assert.equal(verdict.status, 'changed');
   });
 
+  it('reports a date computed from an argument, but keeps the current time as noise', () => {
+    const now = Date.UTC(2026, 11, 1, 12);
+    const hour = 3_600_000;
+    const run = (record: CallRecord, old: number, next: number) => {
+      const at = (value: number) => new Map([[recordKey(record), { kind: 'return', value } as Outcome]]);
+      return classify(record, { baselineA: at(old), baselineB: at(old), candidate: at(next) }, 'p.f()', { now }).status;
+    };
+    // tomorrow = add(today, 1): recorded earlier, reproduced by the old version, moved by the new one.
+    const [today, tomorrow] = [Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 2)];
+    const add: CallRecord = { ...base, id: 3, target: { kind: 'export', module: 'p', path: ['add'] }, args: [today, 1], outcome: { kind: 'return', value: tomorrow } };
+    assert.equal(run(add, tomorrow, tomorrow + hour), 'changed');
+    // now(): recorded ten minutes ago, so the old version no longer gives the recorded value.
+    const clock: CallRecord = { ...base, id: 4, target: { kind: 'export', module: 'p', path: ['now'] }, outcome: { kind: 'return', value: now - 10 * 60_000 } };
+    assert.equal(run(clock, now, now + 60_000), 'noise');
+  });
+
   it('labels chains, constructors and deep chains', () => {
     const records: CallRecord[] = [
       { ...base, id: 1, target: { kind: 'export', module: 'dayjs', path: [] } },
