@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1 (2026-12-01)
 
 - Fixed: reordered or swapped timestamps close to today (for example sorting
   today's orders) were hidden as time noise. Values passed in as arguments, and
