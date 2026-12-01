@@ -403,6 +403,7 @@ console.log(renderMarkdown(report));
 - [x] Check the dependencies of workspace packages in `review`
   ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43), 0.8.0)
 - [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
+  (the [study script](docs/study.md) is ready; results to come)
 
 ## Documentation
 
@@ -411,6 +412,7 @@ console.log(renderMarkdown(report));
 | [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
 | [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
 | [Troubleshooting](docs/troubleshooting.md) | Nothing recorded, unstable or skipped calls, CI problems |
+| [The upgrade study](docs/study.md) | Researchers: comparing many recorded upgrades at once |
 | [Contributing](CONTRIBUTING.md) | Setting up, testing, sending a pull request |
 | [Security](SECURITY.md) | Reporting a vulnerability, safe use |
 | [Changelog](CHANGELOG.md) | What changed in each release |
