@@ -218,3 +218,43 @@ describe('detectDependencyChanges in workspaces', () => {
     assert.deepEqual(detectDependencyChanges({ base: 'pnpm-base', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13', workspaces: ['packages/web'] }]);
   });
 });
+
+describe('detectDependencyChanges in yarn workspaces', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const writeJson = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), JSON.stringify(value));
+  };
+  // Two ranges of dayjs, as yarn classic writes them: one entry per range.
+  const yarnLock = (web: string, admin: string) =>
+    ['# yarn lockfile v1', '', 'dayjs@^1.10.0:', `  version "${admin}"`, '', 'dayjs@^1.11.0:', `  version "${web}"`, '', 'ms@^2.0.0:', '  version "2.1.3"', ''].join('\n');
+
+  before(() => {
+    repo = tempDir('git-yarn-workspaces');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    // yarn's object form of "workspaces".
+    writeJson('package.json', { name: 'mono', private: true, workspaces: { packages: ['apps/*'] } });
+    writeJson('apps/web/package.json', { name: 'web', dependencies: { dayjs: '^1.11.0' } });
+    writeJson('apps/admin/package.json', { name: 'admin', dependencies: { dayjs: '^1.10.0' } });
+    fs.writeFileSync(path.join(repo, 'yarn.lock'), yarnLock('1.11.10', '1.10.8'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('tag', 'base');
+    // Only the ^1.11.0 entry moves, and the pull request adds a new workspace.
+    fs.writeFileSync(path.join(repo, 'yarn.lock'), yarnLock('1.11.13', '1.10.8'));
+    writeJson('apps/new/package.json', { name: 'new', dependencies: { ms: '^2.0.0' } });
+    git('add', '.');
+    git('commit', '-q', '-m', 'upgrade dayjs, add a workspace');
+    git('tag', 'head');
+  });
+
+  after(() => removeDir(repo));
+
+  it('resolves each workspace by its own range, and ignores dependencies of a new workspace', () => {
+    assert.deepEqual(detectDependencyChanges({ base: 'base', head: 'head', cwd: repo }), [{ name: 'dayjs', from: '1.11.10', to: '1.11.13', workspaces: ['apps/web'] }]);
+  });
+});
