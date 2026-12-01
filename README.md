@@ -367,12 +367,12 @@ console.log(renderMarkdown(report));
 - **Callbacks are replayed from what they answered**, not re-run. If the new
   version calls a callback with inputs the old one never used, that is
   reported as a change ("calls the callback with …"), but what the call would
-  then return is unknown. Functions directly inside an options object or
-  array (`{ key: fn }`, `[step1, step2]`) are callbacks too: the library gets
-  a copy of that object for recorded calls. Async callbacks and promise
-  arguments are replayed as promises that settle as the recorded ones did, as
-  long as the library waited for them. Functions nested deeper
-  (`{ a: { b: fn } }`) are not replayed.
+  then return is unknown. Functions inside options objects or arrays, up to
+  three levels down (`{ key: fn }`, `[step1, step2]`,
+  `{ hooks: { onDay: fn } }`), are callbacks too: the library gets a copy of
+  those objects for recorded calls. Async callbacks and promise arguments are
+  replayed as promises that settle as the recorded ones did, as long as the
+  library waited for them. Functions nested deeper than that are not replayed.
 - **Replay is sandboxed with Node's permission model** on Node 22.13+: replayed
   code cannot write files, start processes or load native addons, and such calls
   count as "not replayed". Network access is not restricted, so replay works
