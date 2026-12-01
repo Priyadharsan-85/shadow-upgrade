@@ -29,6 +29,17 @@ const SEVERITY: Record<Severity, { mark: string; style: Style }> = {
   info: { mark: 'ℹ', style: 'blue' },
 };
 
+/** How many reasons are listed before "and N more". */
+export const MAX_REASONS = 5;
+
+/** `    not replayed: 2 × blocked by the replay sandbox`, most common first. */
+function reasonLines(report: Report): string[] {
+  const reasons = report.reasons ?? [];
+  const lines = reasons.slice(0, MAX_REASONS).map((entry) => `    ${entry.status === 'unstable' ? 'unstable' : 'not replayed'}: ${entry.calls} × ${entry.reason}`);
+  if (reasons.length > MAX_REASONS) lines.push(`    …and ${reasons.length - MAX_REASONS} more reasons (--format json --calls lists every call)`);
+  return lines;
+}
+
 /** A terminal-friendly rendering of the report. */
 export function renderText(report: Report, options: TextOptions = {}): string {
   const paint = (style: Style, text: string) => (options.color ? `\u001b[${ANSI[style]}m${text}\u001b[0m` : text);
@@ -39,6 +50,7 @@ export function renderText(report: Report, options: TextOptions = {}): string {
     `${paint(verdict.style, paint('bold', verdict.word))}  ${verdict.text}`,
     '',
     paint('gray', `  compared ${t.compared} · same ${t.same + t.noise} · changed ${t.changed + t.minor} · unstable ${t.unstable} · not replayed ${t.skipped + t.unreachable}`),
+    ...reasonLines(report).map((line) => paint('gray', line)),
     '',
   ];
 
