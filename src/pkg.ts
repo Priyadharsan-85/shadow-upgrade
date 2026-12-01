@@ -54,3 +54,13 @@ export function safePackageName(name: string): string {
 export function packageDir(root: string, name: string): string {
   return path.join(root, 'node_modules', ...name.split('/'));
 }
+
+/** The package a file in node_modules belongs to (`@scope/name` or `name`), for messages. */
+export function owningPackage(file: string): string | undefined {
+  const parts = file.split(/[\\/]/);
+  const at = parts.lastIndexOf('node_modules');
+  if (at < 0) return undefined;
+  const first = parts[at + 1];
+  if (!first) return undefined;
+  return first.startsWith('@') && parts[at + 2] ? `${first}/${parts[at + 2]}` : first;
+}
