@@ -218,3 +218,68 @@ describe('review in a workspace project', () => {
     assert.match(out.join(''), /- `lodash` 4\.17\.20 → 4\.17\.21 \(in `` packages\/x`y ``\)/);
   });
 });
+
+describe('review with one package at two versions', () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const writeJson = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), JSON.stringify(value));
+  };
+  // packages/legacy keeps its own copy of dayjs 1.10; the others share the hoisted 1.11.
+  const lock = (hoisted: string, legacy: string) => ({
+    lockfileVersion: 3,
+    packages: { 'node_modules/dayjs': { version: hoisted }, 'packages/legacy/node_modules/dayjs': { version: legacy } },
+  });
+  const record = (version: string) => {
+    const dir = path.join(repo, '.shadow', 'recordings', `dayjs@${version}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const call = { v: 1, id: 1, session: 's', pkg: 'dayjs', version, target: { kind: 'export', module: 'dayjs', path: ['f'] }, construct: false, async: false, args: [], outcome: { kind: 'return', value: 1 }, replayable: true, exact: true, time: 0 };
+    fs.writeFileSync(path.join(dir, 's.jsonl'), `${JSON.stringify(call)}\n`);
+  };
+
+  before(() => {
+    repo = tempDir('review-two-versions');
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    writeJson('package.json', { name: 'mono', private: true, workspaces: ['packages/*'] });
+    writeJson('packages/web/package.json', { name: 'web', dependencies: { dayjs: '^1.11.0' } });
+    writeJson('packages/api/package.json', { name: 'api', dependencies: { dayjs: '^1.11.0' } });
+    writeJson('packages/legacy/package.json', { name: 'legacy', dependencies: { dayjs: '~1.10.0' } });
+    writeJson('package-lock.json', lock('1.11.10', '1.10.7'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('tag', 'base');
+    writeJson('package-lock.json', lock('1.11.13', '1.10.8'));
+    git('commit', '-q', '-am', 'upgrade both copies of dayjs');
+    git('tag', 'head');
+    record('1.10.7');
+    record('1.11.10');
+  });
+
+  after(() => removeDir(repo));
+
+  it('checks each upgrade against the recording of its own version, and lists workspaces in JSON', async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const ctx: CliContext = { cwd: repo, env: {}, color: false, stdout: (t) => out.push(t), stderr: (t) => err.push(t) };
+    const fake = fakeAnalyze({ dayjs: 'safe' });
+    const code = await reviewCommand(['--base', 'base', '--head', 'head', '--format', 'json'], ctx, { analyze: fake.analyze });
+    assert.equal(code, 0, err.join(''));
+    assert.deepEqual(
+      fake.calls.map((options) => [options.recordedVersion, options.to]),
+      [
+        ['1.10.7', { kind: 'npm', spec: '1.10.8' }],
+        ['1.11.10', { kind: 'npm', spec: '1.11.13' }],
+      ],
+    );
+    assert.match(err.join(''), /2 upgraded dependencies, 2 with recordings/);
+    const json = JSON.parse(out.join('')) as { changes: { name: string; from: string; to: string; workspaces?: string[] }[] };
+    assert.deepEqual(json.changes, [
+      { name: 'dayjs', from: '1.10.7', to: '1.10.8', workspaces: ['packages/legacy'] },
+      { name: 'dayjs', from: '1.11.10', to: '1.11.13', workspaces: ['packages/api', 'packages/web'] },
+    ]);
+  });
+});
