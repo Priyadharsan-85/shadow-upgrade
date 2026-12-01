@@ -42,6 +42,27 @@ export function inlineCode(text: string): string {
   return longest > 0 ? `${ticks} ${flat} ${ticks}` : `${ticks}${flat}${ticks}`;
 }
 
+/**
+ * Why calls were not compared, collapsed. A reason can quote recorded data
+ * (a function name, an error message), so it is shown as code.
+ */
+function renderReasons(report: Report): string[] {
+  const reasons = report.reasons ?? [];
+  if (reasons.length === 0) return [];
+  const calls = reasons.reduce((total, entry) => total + entry.calls, 0);
+  return [
+    `<details><summary>Why ${plural(calls, 'call')} ${calls === 1 ? 'was' : 'were'} not compared</summary>`,
+    '',
+    ...reasons.slice(0, 10).map((entry) => `- ${entry.status === 'unstable' ? 'Unstable' : 'Not replayed'} (${entry.calls}): ${inlineCode(entry.reason)}`),
+    ...(reasons.length > 10 ? [`- _…and ${reasons.length - 10} more reasons._`] : []),
+    '',
+    `See [troubleshooting](${PROJECT_URL}/blob/main/docs/troubleshooting.md) for what each reason means.`,
+    '',
+    '</details>',
+    '',
+  ];
+}
+
 function fenced(text: string): string[] {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(4, longest + 1));
@@ -115,6 +136,7 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
     lines.push('', '</details>', '');
   }
   lines.push(...renderChangelog(report));
+  lines.push(...renderReasons(report));
   if (report.warnings.length > 0) {
     lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
   }
