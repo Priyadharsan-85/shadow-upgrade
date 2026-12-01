@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: reordered or swapped timestamps close to today (for example sorting
+  today's orders) were hidden as time noise. Values passed in as arguments, and
+  values that only moved, now always count as a change. (#62)
+
 ## 0.10.0 (2026-12-01)
 
 - Values the app reads from objects a library returned (`date.weekday`,
