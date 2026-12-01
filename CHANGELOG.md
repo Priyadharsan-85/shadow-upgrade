@@ -6,6 +6,8 @@
   `parse(url).searchParams`) are recorded and replayed, so a changed field is
   reported (`easydate().weekday` changed: 0 → 7) even when no method is called
   on the object. (#53)
+- Callbacks nested up to three levels inside options (`{ hooks: { onDay: fn } }`,
+  `{ steps: [f, g] }`) are replayed, not only those directly inside. (#55)
 
 ## 0.9.0 (2026-11-30)
 
