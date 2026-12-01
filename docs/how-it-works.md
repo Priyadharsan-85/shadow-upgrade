@@ -148,7 +148,9 @@ For every recorded call:
    → `unreachable`.
 5. Otherwise the old and new results are diffed by
    [`diff.ts`](../src/diff/diff.ts), and remaining time and UUID noise is
-   removed by [`noise.ts`](../src/diff/noise.ts).
+   removed by [`noise.ts`](../src/diff/noise.ts): a timestamp within a day of
+   now, or a fresh UUID. Values the app passed in as arguments, and values that
+   only moved (a reordered list), are data and always count as a change.
 
 Steps 2 and 3 are why the tool is quiet: it only reports differences it has
 shown to be caused by the version change.
