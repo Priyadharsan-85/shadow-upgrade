@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { findPackageRoot, packageDir, packageNameOf, safePackageName } from '../src/pkg';
+import { findPackageRoot, owningPackage, packageDir, packageNameOf, safePackageName } from '../src/pkg';
 
 describe('package helpers', () => {
   it('extracts package names from specifiers', () => {
@@ -30,6 +30,13 @@ describe('package helpers', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('names the package a file in node_modules belongs to', () => {
+    assert.equal(owningPackage('/app/node_modules/wrapper/lib/index.js'), 'wrapper');
+    assert.equal(owningPackage('C:\\app\\node_modules\\@acme\\dates\\index.js'), '@acme/dates');
+    assert.equal(owningPackage('/app/node_modules/a/node_modules/b/index.js'), 'b', 'the innermost package');
+    assert.equal(owningPackage('/app/src/index.js'), undefined);
   });
 
   it('makes folder-safe names', () => {
