@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.2 (2026-12-01)
 
 - Fixed: a date computed from an argument (`add(today, 1)`) could still be hidden
   as time noise when it was close to now. Values the old version gives that were
