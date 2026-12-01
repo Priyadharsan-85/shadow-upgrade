@@ -6,7 +6,7 @@ import { preview, previewArgs, previewOutcome } from './preview';
 import { loadRecordings } from './recordings';
 import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
 import { recordKey, replay, sandboxSupported } from './replay/runner';
-import type { CallRecord, Outcome } from './types';
+import type { CallRecord, Encoded, Outcome } from './types';
 
 /** A problem the user can fix (missing recordings, bad arguments...). */
 export class AnalyzeError extends Error {
@@ -202,6 +202,20 @@ function significant(entries: DiffEntry[], now: number, inputs: ReadonlySet<stri
   return partitionNoise(entries, { now, inputs }).real.filter((entry) => entry.severity !== 'info');
 }
 
+/** The encoded values an outcome carries: a return value, a thrown error, or a handle's snapshot. */
+function outcomeValues(outcome: Outcome): Encoded[] {
+  switch (outcome.kind) {
+    case 'return':
+      return [outcome.value];
+    case 'throw':
+      return [outcome.error];
+    case 'handle':
+      return outcome.snapshot === undefined ? [] : [outcome.snapshot];
+    default:
+      return [];
+  }
+}
+
 interface Replays {
   baselineA: Map<string, Outcome>;
   baselineB: Map<string, Outcome>;
@@ -222,8 +236,13 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
   });
 
   if (!record.replayable) return verdict('skipped', record.reason ?? 'not replayable');
-  // Timestamps the app passed in are data: they never count as "the current time".
+  // Values the app passed in are data: they never count as "the current time".
   const inputs = inputValues(record.args);
+  // When comparing old with new, so are values the old version gives that were also in the
+  // result recorded earlier: reproduced at a different moment, they cannot be the clock
+  // (e.g. tomorrow's date computed from an argument). Not used for the stability checks,
+  // where a recorded `now()` must stay noise.
+  const known = inputValues([...record.args, ...outcomeValues(record.outcome)]);
   const a = replays.baselineA.get(key);
   const b = replays.baselineB.get(key);
   const c = replays.candidate.get(key);
@@ -244,7 +263,7 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
   }
   if (c.kind === 'skipped') return verdict('unreachable', c.reason, { baseline: a, candidate: c });
 
-  const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now, inputs });
+  const { real, noise } = partitionNoise(diffOutcomes(a, c, { floatTolerance: options.floatTolerance }), { now: options.now, inputs: known });
   if (real.length === 0) return verdict(noise.length > 0 ? 'noise' : 'same', undefined, { baseline: a, candidate: c });
   const severity = maxSeverity(real);
   return verdict(severity === 'info' ? 'minor' : 'changed', undefined, { diffs: real, baseline: a, candidate: c });
