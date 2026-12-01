@@ -143,6 +143,42 @@ describe('changelog in reports', () => {
   });
 });
 
+describe('reasons calls were not compared', () => {
+  const withReasons: Report = {
+    ...report,
+    reasons: [
+      { status: 'skipped', reason: 'blocked by the replay sandbox (FileSystemWrite)', calls: 3 },
+      { status: 'unstable', reason: 'gives a different result on every run (time, randomness or shared state)', calls: 1 },
+      { status: 'skipped', reason: 'arguments cannot be rebuilt: Cannot reconstruct function "`x` @octocat"', calls: 1 },
+    ],
+  };
+
+  it('lists them under the totals in the terminal', () => {
+    const text = renderText(withReasons);
+    assert.match(text, /not replayed 1\n {4}not replayed: 3 × blocked by the replay sandbox \(FileSystemWrite\)\n {4}unstable: 1 × gives a different result/);
+  });
+
+  it('lists at most five in the terminal', () => {
+    const many: Report = { ...report, reasons: Array.from({ length: 7 }, (_, i) => ({ status: 'skipped' as const, reason: `reason ${i}`, calls: 1 })) };
+    const text = renderText(many);
+    assert.match(text, /reason 4\n {4}…and 2 more reasons \(--format json --calls lists every call\)/);
+    assert.doesNotMatch(text, /reason 5/);
+  });
+
+  it('collapses them in Markdown and shows each reason only as code', () => {
+    const markdown = renderMarkdown(withReasons);
+    assert.match(markdown, /<details><summary>Why 5 calls were not compared<\/summary>/);
+    assert.ok(markdown.includes('- Not replayed (3): `blocked by the replay sandbox (FileSystemWrite)`'));
+    assert.ok(markdown.includes('- Not replayed (1): `` arguments cannot be rebuilt: Cannot reconstruct function "`x` @octocat" ``'));
+    assert.match(markdown, /docs\/troubleshooting\.md/);
+  });
+
+  it('leaves reports where every call was compared unchanged', () => {
+    assert.doesNotMatch(renderMarkdown(report), /not compared/);
+    assert.doesNotMatch(renderText(report), /not replayed:/);
+  });
+});
+
 describe('local model explanations in reports', () => {
   const guess = 'format() now uses MM/DD/YYYY, see [here](https://example.com) @octocat';
   const explained: Report = { ...report, groups: report.groups.map((group) => (group.label === 'easydate.format()' ? { ...group, explanation: guess } : group)) };
