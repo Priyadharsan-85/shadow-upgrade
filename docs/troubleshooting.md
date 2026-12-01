@@ -1,0 +1,114 @@
+# Troubleshooting
+
+Each section starts with the message shadow-upgrade prints, then lists the
+usual causes in the order worth checking.
+
+## Recording
+
+### `no calls were recorded`
+
+1. **The package is not on the list.** By default `record` watches the
+   `dependencies` in `package.json`. A package in `devDependencies`, or a
+   project without a `package.json`, needs `--packages`:
+   `shadow-upgrade record -p dayjs -- npm test`.
+2. **Your code never loads it; another package does.** Only calls made by your
+   own code are recorded, not calls between packages in `node_modules`. Add
+   `--include-dependencies` to record those too.
+3. **The package is loaded with `import` on an older Node.** ES module imports
+   are recorded on Node 22.15+ / 23.5+. On older versions, the message says so
+   and only `require()` is recorded.
+4. **The command did not run your code in a Node process that inherited the
+   environment.** The recorder is loaded through `NODE_OPTIONS`. A tool that
+   clears the environment, or a test runner with its own module system, may
+   never load it.
+
+To see what the recorder does, add `--debug`. It prints
+`[shadow-upgrade] watching …` when it starts, and `recording <package>@<version>`
+the first time your code loads a package. If neither line appears, the recorder
+was not loaded in the process that runs your code.
+
+### `could not determine the version of <package>; not recording it`
+
+Shown with `--debug`. The package's `package.json` could not be found or has no
+`version`. This happens with linked or unusual installs; install the package
+normally (`npm install`) and record again.
+
+### `No packages to record. Pass --packages or add dependencies to package.json.`
+
+There is no `package.json` with `dependencies` in the current folder. Run the
+command from your project root, or name the packages with `--packages`.
+
+## Checking
+
+### `No recordings found for "<package>" in <folder>`
+
+`check` looks in `.shadow` in the current folder. Record first, run `check` from
+the same folder, or point to the recordings with `--dir`.
+
+### Many calls are `unstable`
+
+A call is unstable when two runs of the **old** version disagree, or when the
+old version no longer gives the result that was recorded. The report never
+counts these as changes. Common causes:
+
+- the call depends on the current time or on randomness (`now()`, ids);
+- the call depends on state set up earlier in a way replay cannot see, such as
+  a plugin registered with a callback or a global configured by your app;
+- the recording was made with a different version than the baseline. The
+  report then warns: `Calls were recorded with X but the baseline is Y`. Pass
+  `--from <recorded version>` so the baseline is the version you recorded.
+
+### Many calls are `not replayed`
+
+The JSON report (`--format json --calls`) gives the reason for each call. The
+usual ones:
+
+| Reason | What it means |
+| --- | --- |
+| `blocked by the replay sandbox (…)` | The call writes files, starts processes or loads native addons, which the sandbox forbids. It would fail the same way on every version. Use `--no-sandbox` only for libraries you trust; see [SECURITY.md](../SECURITY.md) |
+| `depends on a library object that was not produced` | An earlier call in the same chain failed or was skipped, so the object this call was made on does not exist |
+| `a promise argument had not settled when the call finished` | The library did not wait for a promise you passed, so its value was never known |
+| `a callback's promise had not settled when the call finished` | The same, for a promise your callback returned |
+| `a callback returned a function or promise` | The answer cannot be stored |
+| `a callback was called more than 1000 times` | The log would be too large |
+| `the package is an ES module, which needs Node 22.12 or newer to replay` | Upgrade Node for the replay, or record and check a CommonJS build |
+| `the package uses top-level await, so it cannot be loaded for replay` | Replay loads packages synchronously |
+
+### `Replay ran without the sandbox`
+
+The Node running the check has no stable permission model (it needs Node 22.13+
+or 23.5+). The check still runs, but replayed code is not confined. Use a newer
+Node in CI.
+
+### `Replay on <version> timed out`
+
+A replay process took longer than `--timeout` (120 seconds by default).
+Finished calls are kept, and unfinished ones are reported as not replayed. A
+long recording, or a call that waits on the network, are the usual causes.
+Raise `--timeout` or record fewer calls with `--sample`.
+
+## Pull requests (`review` and the GitHub Action)
+
+### `Could not read package.json at "<revision>"`
+
+The base revision is not in the clone. In GitHub Actions, check out with
+`fetch-depth: 0`, or fetch the base branch before running `review`.
+
+### An upgrade is listed under "no recordings"
+
+`review` found the upgrade but there are no recordings for that package in
+`.shadow` (or `--dir`). Commit recordings made with `record`, or let the Action
+record on the base branch.
+
+### The check failed, but nothing changed
+
+With `--fail-on changed`, an upgrade that could not be verified (the check
+itself failed, or every call was skipped) also fails the job. The warning
+explains why. Use the default `--fail-on breaking` to fail only on breaking
+changes.
+
+## Still stuck?
+
+Open an issue with the command you ran, the output with `--debug`, your Node
+version and, if you can, the JSON report (`--format json --calls`).
+Recordings can contain your data; look at them before you attach them.
