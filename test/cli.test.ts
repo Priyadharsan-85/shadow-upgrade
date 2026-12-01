@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { commandLine, noCallsHint, withRequire } from '../src/cli/commands/record';
+import { commandLine, noCallsHint, TROUBLESHOOTING_URL, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
 import { parseExplain, parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
@@ -204,6 +204,7 @@ describe('CLI helpers', () => {
   it('explains why nothing was recorded, for the running Node', () => {
     assert.match(noCallsHint(true), /require\(\) or import/);
     assert.match(noCallsHint(false), /import are recorded only on Node 22\.15 or newer/);
+    assert.match(TROUBLESHOOTING_URL, /\/docs\/troubleshooting\.md#no-calls-were-recorded$/);
   });
 
   it('builds command lines', () => {
