@@ -11,7 +11,7 @@
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findPackageRoot, packageNameOf, readPackageJson } from '../pkg';
+import { findPackageRoot, owningPackage, packageNameOf, readPackageJson } from '../pkg';
 import { createRedactor } from '../redact';
 import type { SessionMeta } from '../types';
 import { loadConfig, type RecorderConfig } from './config';
@@ -103,6 +103,17 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
   const log = (message: string) => {
     if (config.debug) process.stderr.write(`[shadow-upgrade] ${message}\n`);
   };
+  /**
+   * With --debug, says once per package why a tracked package loaded by
+   * another package is not recorded: the most common reason for an empty recording.
+   */
+  const explained = new Set<string>();
+  const logNotApplicationCode = (name: string, file: string | undefined) => {
+    if (!config.debug || !file || file.startsWith(OWN_DIST) || explained.has(name)) return;
+    explained.add(name);
+    const loader = owningPackage(file);
+    log(`not recording ${name} where ${loader ? `another package (${loader})` : 'a dependency'} loads it; only your own code is recorded. Add --include-dependencies to record it there too.`);
+  };
 
   const recorderFor = (name: string, resolvedFile: string): Recorder | undefined => {
     const root = findPackageRoot(resolvedFile, name);
@@ -139,7 +150,11 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
   internals._load = function shadowLoad(this: unknown, request: string, parent: NodeModule | undefined, isMain: boolean) {
     const exports = originalLoad.apply(this, arguments as unknown as Parameters<LoadFunction>);
     const name = packageNameOf(request);
-    if (!name || !tracked.has(name) || !isApplicationCode(parent, config)) return exports;
+    if (!name || !tracked.has(name)) return exports;
+    if (!isApplicationCode(parent, config)) {
+      logNotApplicationCode(name, parent?.filename);
+      return exports;
+    }
     if ((typeof exports !== 'object' && typeof exports !== 'function') || exports === null) return exports;
 
     try {
@@ -215,7 +230,11 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
           const name = packageNameOf(specifier);
           if (!name || !tracked.has(name) || !result.url.startsWith('file:')) return result;
           const parentFile = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : undefined;
-          if (!parentFile || !isApplicationFile(parentFile, config)) return result;
+          if (!parentFile) return result;
+          if (!isApplicationFile(parentFile, config)) {
+            logNotApplicationCode(name, parentFile);
+            return result;
+          }
           const key = `${result.url}\0${specifier}`;
           let url = shimUrls.get(key);
           if (!url) {
