@@ -169,6 +169,15 @@ describe('labels and descriptions', () => {
     assert.equal(run(asked, asked).status, 'skipped', 'the old version could not be answered either: nothing is known');
   });
 
+  it('reports reordered dates from today as a change, not as time noise', () => {
+    const now = Date.UTC(2026, 11, 1, 12);
+    const [today, tomorrow] = [Date.UTC(2026, 11, 1), Date.UTC(2026, 11, 2)];
+    const record: CallRecord = { ...base, id: 2, target: { kind: 'export', module: 'p', path: ['sortBy'] }, args: [{ $t: 'array', v: [tomorrow, today] }], outcome: { kind: 'return', value: { $t: 'array', v: [today, tomorrow] } } };
+    const at = (v: number[]) => new Map([[recordKey(record), { kind: 'return', value: { $t: 'array', v } } as Outcome]]);
+    const verdict = classify(record, { baselineA: at([today, tomorrow]), baselineB: at([today, tomorrow]), candidate: at([tomorrow, today]) }, 'p.sortBy()', { now });
+    assert.equal(verdict.status, 'changed');
+  });
+
   it('labels chains, constructors and deep chains', () => {
     const records: CallRecord[] = [
       { ...base, id: 1, target: { kind: 'export', module: 'dayjs', path: [] } },
