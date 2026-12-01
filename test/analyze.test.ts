@@ -134,6 +134,13 @@ describe('analyze', () => {
     assert.equal(t.changed, 7);
   });
 
+  it('says why calls were not compared, most common first', () => {
+    assert.deepEqual(report.reasons, [
+      { status: 'skipped', reason: 'a promise argument had not settled when the call finished', calls: 1 },
+      { status: 'unstable', reason: 'gives a different result on every run (time, randomness or shared state)', calls: 1 },
+    ]);
+  });
+
   it('fails clearly when nothing was recorded', async () => {
     await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' } }), AnalyzeError);
   });
