@@ -412,6 +412,7 @@ console.log(renderMarkdown(report));
 | [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
 | [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
 | [Troubleshooting](docs/troubleshooting.md) | Nothing recorded, unstable or skipped calls, CI problems |
+| [Performance](docs/performance.md) | What recording costs per call, and how to record real traffic |
 | [The upgrade study](docs/study.md) | Researchers: comparing many recorded upgrades at once |
 | [Contributing](CONTRIBUTING.md) | Setting up, testing, sending a pull request |
 | [Security](SECURITY.md) | Reporting a vulnerability, safe use |
