@@ -11,6 +11,10 @@
 - Recording is about twice as fast: call sites are read from V8's structured
   stack frames with a per-file cache, instead of formatting and parsing the
   stack as text. See [docs/performance.md](docs/performance.md). (#75)
+- `record` fails with a clear message before running your command when the
+  recordings folder cannot be written. A folder that becomes unwritable while
+  recording (a full disk) gives one warning instead of one every two seconds,
+  and the application keeps running. (#78)
 
 ## 0.10.2 (2026-12-01)
 
