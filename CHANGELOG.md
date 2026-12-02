@@ -15,6 +15,9 @@
   recordings folder cannot be written. A folder that becomes unwritable while
   recording (a full disk) gives one warning instead of one every two seconds,
   and the application keeps running. (#78)
+- A guide to [recording real traffic](docs/production.md), with every
+  `SHADOW_*` variable for preloading with `NODE_OPTIONS`, and a Status section
+  in the README saying what is ready before 1.0 (#80). (#81)
 
 ## 0.10.2 (2026-12-01)
 
