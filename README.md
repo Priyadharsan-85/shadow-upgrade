@@ -174,6 +174,9 @@ You get the report shown at the top of this page.
 - **Commit recordings** (`.shadow/`) if you want CI to use them, or let the
   GitHub Action record on the base branch for you.
 - **Custom sensitive fields:** `--redact-keys aadhaar,pan`.
+- **Recording a real server?** Read [Recording real traffic](docs/production.md)
+  first: what to record, sample rates from measured costs, and preloading with
+  `NODE_OPTIONS=--require shadow-upgrade/register`.
 
 ### Optional: explanations from a model on your machine
 
@@ -390,6 +393,26 @@ console.log(renderMarkdown(report));
   v9) or `yarn.lock` (classic and Berry). Transitive dependencies are not
   checked.
 
+## Status
+
+shadow-upgrade is **usable today, before 1.0**. What that means in practice:
+
+- **Ready:** the CLI and the GitHub Action, end to end, on Linux, macOS and
+  Windows with Node 20, 22 and 24 (every release is tested on all nine). Recording
+  never changes what your app does; replay runs sandboxed. Releases on npm carry
+  signed provenance.
+- **Use with care:** recording production traffic. Read
+  [Recording real traffic](docs/production.md) and use `--sample`; see the
+  measured costs on the [performance page](docs/performance.md).
+- **Not proven yet:** how often it finds real problems in real upgrades, and
+  how often it is wrong. That is what the [upgrade study](docs/study.md) will
+  measure.
+- **May still change before 1.0:** the recording format and the JSON report
+  fields. Release notes call out any change.
+
+What remains for 1.0 is tracked in
+[#80](https://github.com/Priyadharsan-85/shadow-upgrade/issues/80).
+
 ## Roadmap
 
 - [x] Publish to npm
@@ -411,6 +434,7 @@ console.log(renderMarkdown(report));
 | --- | --- |
 | [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
 | [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
+| [Recording real traffic](docs/production.md) | Operators: recording staging or production servers safely |
 | [Troubleshooting](docs/troubleshooting.md) | Nothing recorded, unstable or skipped calls, CI problems |
 | [Performance](docs/performance.md) | What recording costs per call, and how to record real traffic |
 | [The upgrade study](docs/study.md) | Researchers: comparing many recorded upgrades at once |
