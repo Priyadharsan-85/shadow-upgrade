@@ -66,11 +66,12 @@ function recorded(options) {
 
 const modes = [
   ['without the recorder', () => ({ wrapped: easydate, done: () => undefined })],
-  // Identical calls from one line are stored once, so this measures the full path
-  // (proxy, argument encoding, callsite, hashing) without filling the disk.
-  ['recorded, every call', () => recorded({})],
-  ['sampled at 5%', () => recorded({ sample: 0.05 })],
-  ['sampled at 1%', () => recorded({ sample: 0.01 })],
+  // No call limit here: a fast loop would otherwise reach the default 20,000 and
+  // measure the cheap path below instead. Identical calls from one line are still
+  // stored once; chained calls make new objects, so each of their records is kept.
+  ['recorded, every call', () => recorded({ maxCalls: Infinity })],
+  ['sampled at 5%', () => recorded({ sample: 0.05, maxCalls: Infinity })],
+  ['sampled at 1%', () => recorded({ sample: 0.01, maxCalls: Infinity })],
   ['after --max-calls is reached', () => recorded({ maxCalls: 0 })],
 ];
 
