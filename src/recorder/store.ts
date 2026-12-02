@@ -21,6 +21,8 @@ export function newSessionId(): string {
 export class RecordingStore {
   private readonly buffers = new Map<string, string[]>();
   private readonly metaWritten = new Set<string>();
+  /** Folders that could not be written; their records are dropped. */
+  private readonly failed = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
@@ -43,10 +45,14 @@ export class RecordingStore {
   writeMeta(meta: SessionMeta): void {
     const dir = versionDir(this.root, meta.pkg, meta.version);
     const file = path.join(dir, `${this.session}.meta.json`);
-    if (this.metaWritten.has(file)) return;
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, `${JSON.stringify(meta, null, 2)}\n`);
-    this.metaWritten.add(file);
+    if (this.metaWritten.has(file) || this.failed.has(dir)) return;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(meta, null, 2)}\n`);
+      this.metaWritten.add(file);
+    } catch (error) {
+      this.giveUp(dir, file, error);
+    }
   }
 
   flush(): void {
@@ -78,12 +84,21 @@ export class RecordingStore {
   private flushFile(file: string, buffer: string[]): void {
     if (buffer.length === 0) return;
     const lines = buffer.splice(0, buffer.length);
+    const dir = path.dirname(file);
+    // A folder that could not be written is given up on: retrying every flush would
+    // only repeat the warning (a full disk, a read-only folder).
+    if (this.failed.has(dir)) return;
     try {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
       fs.appendFileSync(file, `${lines.join('\n')}\n`);
     } catch (error) {
-      // Recording must never crash the application.
-      process.emitWarning(`shadow-upgrade: could not write ${file}: ${(error as Error).message}`);
+      this.giveUp(dir, file, error);
     }
+  }
+
+  /** Recording must never crash the application, nor flood its logs: one warning per folder. */
+  private giveUp(dir: string, file: string, error: unknown): void {
+    this.failed.add(dir);
+    process.emitWarning(`shadow-upgrade: could not write ${file}: ${(error as Error).message}. Recording to this folder stops; the application is not affected.`);
   }
 }
