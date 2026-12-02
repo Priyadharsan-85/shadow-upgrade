@@ -8,6 +8,9 @@
 - `record --debug` says when a tracked package is loaded only by another
   package, and that `--include-dependencies` records it: the most common reason
   for an empty recording. (#72)
+- Recording is about twice as fast: call sites are read from V8's structured
+  stack frames with a per-file cache, instead of formatting and parsing the
+  stack as text. See [docs/performance.md](docs/performance.md). (#75)
 
 ## 0.10.2 (2026-12-01)
 
