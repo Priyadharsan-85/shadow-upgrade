@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import Module from 'node:module';
 import path from 'node:path';
 import { displayPath } from '../../callsite';
@@ -31,6 +32,19 @@ Examples:
   shadow-upgrade record -p dayjs,lodash -- node server.js
   shadow-upgrade record --sample 5% -- node server.js
 `;
+
+/**
+ * Fails before running the command when recordings cannot be written there,
+ * instead of running it and reporting "no calls were recorded".
+ */
+export function ensureWritable(dir: string, cwd: string): void {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+  } catch (error) {
+    throw new Error(`Cannot write recordings to ${displayPath(dir, cwd)}: ${(error as Error).message.split('\n')[0]}. Choose another folder with --dir.`);
+  }
+}
 
 /** The troubleshooting guide's section for an empty recording. */
 export const TROUBLESHOOTING_URL = `${PROJECT_URL}/blob/main/docs/troubleshooting.md#no-calls-were-recorded`;
@@ -93,6 +107,7 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
   if (packages.length === 0) throw new UsageError('No packages to record. Pass --packages or add dependencies to package.json.');
 
   const dir = recordingsDir(ctx.cwd, values.dir);
+  ensureWritable(dir, ctx.cwd);
   const env: NodeJS.ProcessEnv = {
     ...ctx.env,
     [ENV.packages]: packages.join(','),
