@@ -35,6 +35,14 @@ Shown with `--debug`. The package's `package.json` could not be found or has no
 `version`. This happens with linked or unusual installs; install the package
 normally (`npm install`) and record again.
 
+### `Cannot write recordings to <folder>`
+
+`record` checks the recordings folder before running your command. Choose a
+folder you can write to with `--dir`. If the folder becomes unwritable while
+the command runs (for example a full disk), the recorder prints one warning,
+`could not write …: Recording to this folder stops; the application is not
+affected`, and your application keeps running.
+
 ### `No packages to record. Pass --packages or add dependencies to package.json.`
 
 There is no `package.json` with `dependencies` in the current folder. Run the
