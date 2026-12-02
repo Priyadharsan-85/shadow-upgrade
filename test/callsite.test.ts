@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -34,6 +36,29 @@ describe('callsite', () => {
     assert.equal(displayPath(appFile, cwd), 'src/invoice.js');
     const outside = path.resolve('/elsewhere/file.js');
     assert.equal(displayPath(outside, cwd), outside.split(path.sep).join('/'));
+  });
+
+  it('skips frames inside node_modules and ignored folders when capturing, on every OS', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-callsite-'));
+    try {
+      // A dependency and a "recorder" that both call captureCallsite on behalf of the test.
+      const dependency = path.join(dir, 'node_modules', 'lib', 'index.js');
+      const recorder = path.join(dir, 'tools', 'rec.js');
+      fs.mkdirSync(path.dirname(dependency), { recursive: true });
+      fs.mkdirSync(path.dirname(recorder), { recursive: true });
+      fs.writeFileSync(dependency, 'module.exports = (fn) => fn();\n');
+      fs.writeFileSync(recorder, 'module.exports = (fn) => fn();\n');
+      const viaDependency = require(dependency) as (fn: () => unknown) => unknown;
+      const viaRecorder = require(recorder) as (fn: () => unknown) => unknown;
+      const options = { cwd: process.cwd(), ignoreDirs: [path.join(dir, 'tools')] };
+      const site = viaRecorder(() => viaDependency(() => captureCallsite(options))) as string | undefined;
+      assert.match(site ?? '', /callsite\.test\.js:\d+$/);
+      // A second call is answered from the per-file cache and must give the same file.
+      const again = viaRecorder(() => viaDependency(() => captureCallsite(options))) as string | undefined;
+      assert.equal(again?.replace(/:\d+$/, ''), site?.replace(/:\d+$/, ''));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('captures the caller of the current function', () => {
