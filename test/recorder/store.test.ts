@@ -51,6 +51,28 @@ describe('RecordingStore', () => {
     assert.equal(path.basename(versionDir(root, '@acme/dates', '1.0.0')), '@acme+dates@1.0.0');
   });
 
+  it('warns once and stops when the folder cannot be written, without throwing', () => {
+    // A file where the recordings folder should be: nothing can be created inside it.
+    const blocked = path.join(root, 'not-a-folder');
+    fs.writeFileSync(blocked, '');
+    const store = new RecordingStore(blocked, 's1', 1);
+    const warnings: string[] = [];
+    const original = process.emitWarning;
+    process.emitWarning = ((warning: string | Error) => warnings.push(String(warning))) as typeof process.emitWarning;
+    try {
+      // The session metadata is written first, as the recorder does; it fails the same way.
+      store.writeMeta({ v: 1, session: 's1', pkg: '@acme/dates', version: '1.0.0', node: 'v24', platform: 'linux', timeZone: 'UTC', locale: 'en-US', startedAt: 0 });
+      for (let id = 1; id <= 5; id++) store.add(record(id));
+      store.flush();
+      store.add(record(6));
+      store.flush();
+    } finally {
+      process.emitWarning = original;
+    }
+    assert.equal(warnings.length, 1, warnings.join('\n'));
+    assert.match(warnings[0] ?? '', /could not write .*Recording to this folder stops; the application is not affected\./);
+  });
+
   it('writes session metadata once', () => {
     const store = new RecordingStore(root, 's1');
     const meta = { v: 1 as const, session: 's1', pkg: 'x', version: '1.0.0', node: 'v24', platform: 'linux', timeZone: 'UTC', locale: 'en-US', startedAt: 0 };
