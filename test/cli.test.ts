@@ -466,4 +466,12 @@ describe('recording a package that only another package loads', () => {
     assert.equal(included.status, 0, included.stderr);
     assert.match(included.stderr, /easydate@2\.0\.0: 1 calls/);
   });
+
+  it('refuses a recordings folder it cannot write before running the command', () => {
+    fs.writeFileSync(path.join(app, 'blocked'), '');
+    const result = cli(['record', '--dir', 'blocked/inside', '-p', 'easydate', '--', 'node', 'app.js'], app);
+    assert.equal(result.status, 2, 'a runtime error, as documented');
+    assert.match(result.stderr, /Cannot write recordings to blocked\/inside: .*Choose another folder with --dir\./);
+    assert.equal(result.stdout, '', 'the command was not run');
+  });
 });
