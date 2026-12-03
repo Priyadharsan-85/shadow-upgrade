@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `record` ends by suggesting the `check` command for what it recorded. The
+  fields of `stats --json` are documented next to the JSON report, and the
+  package exports `listSessions`, `parsePackageSpec` and `compareVersions`.
 - The pull request comment's footer names the shadow-upgrade version that
   wrote it.
 - Releases are refused when `CHANGELOG.md` has no dated section for the
