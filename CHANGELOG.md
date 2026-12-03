@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-03)
 
 - `record` ends by suggesting the `check` command for what it recorded. The
   fields of `stats --json` are documented next to the JSON report, and the
@@ -60,7 +60,7 @@
   replay: the Node version (import recording, the replay sandbox), package.json
   and its lockfile, the recordings folder, recordings of packages that are no
   longer dependencies, and git for `review`. It exits with 1 when something
-  would stop shadow-upgrade from working.
+  would stop shadow-upgrade from working. (#88)
 - The GitHub Action keeps the full report in the job summary when the pull
   request comment had to be shortened (`review --summary-output <file>`), and
   the comment says where to find it. (#90)
