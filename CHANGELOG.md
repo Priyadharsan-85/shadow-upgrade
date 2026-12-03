@@ -61,6 +61,9 @@
   and its lockfile, the recordings folder, recordings of packages that are no
   longer dependencies, and git for `review`. It exits with 1 when something
   would stop shadow-upgrade from working.
+- The GitHub Action keeps the full report in the job summary when the pull
+  request comment had to be shortened (`review --summary-output <file>`), and
+  the comment says where to find it. (#90)
 
 ## 0.10.2 (2026-12-01)
 
