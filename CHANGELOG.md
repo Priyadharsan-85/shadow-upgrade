@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `stats` shows when each version was last recorded (`lastRecordedAt` in
+  `--json`), and `check --recorded` with a version that was never recorded
+  lists the versions that were.
 - `clean --keep-latest` keeps only the newest recorded version of each
   package, `clean --older-than <days>` deletes sessions recorded before then
   (for servers that record for weeks), and `clean --dry-run` lists what would
