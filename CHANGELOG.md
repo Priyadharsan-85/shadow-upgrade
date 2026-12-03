@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The pull request comment's footer names the shadow-upgrade version that
+  wrote it.
+- Releases are refused when `CHANGELOG.md` has no dated section for the
+  version (`npm run check:changelog`), and CI runs the quickcart demo exactly as
+  its README describes, with new `npm run shadow:*` scripts.
 - `stats` shows when each version was last recorded (`lastRecordedAt` in
   `--json`), and `check --recorded` with a version that was never recorded
   lists the versions that were.
