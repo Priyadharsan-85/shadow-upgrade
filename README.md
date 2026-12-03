@@ -339,8 +339,8 @@ easydate(1796083200000).add(2).format()
 | `record -- <command>` | Runs the command with the recorder preloaded |
 | `check <pkg> --to <version>` | Replays the recorded calls on the recorded and target versions |
 | `review --base <revision>` | Checks every upgraded dependency between two revisions (CI) |
-| `stats` | Lists recorded packages and call counts |
-| `clean` | Deletes recordings |
+| `stats [<package>]` | Lists recorded packages and call counts (`--json` for scripts) |
+| `clean [<package>[@<version>]]` | Deletes all recordings, or those of one package or version |
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
