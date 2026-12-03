@@ -16,8 +16,8 @@ Commands:
   record -- <command>   Run your app or tests and record how it uses its dependencies
   check <package>       Replay recorded calls on a new version and report what changed
   review --base <rev>   Check every upgraded dependency in a pull request (for CI)
-  stats                 List what has been recorded
-  clean                 Delete recordings
+  stats [<package>]     List what has been recorded
+  clean [<package>]     Delete recordings (all, or of one package)
 
 Run "shadow-upgrade <command> --help" for the options of a command.
 
