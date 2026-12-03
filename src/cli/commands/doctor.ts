@@ -1,0 +1,150 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import Module from 'node:module';
+import path from 'node:path';
+import { displayPath } from '../../callsite';
+import { LOCKFILES } from '../../lockfiles';
+import { readPackageJson } from '../../pkg';
+import { listRecorded } from '../../recordings';
+import { sandboxSupported } from '../../replay/runner';
+import { parseFlags, recordingsDir, UsageError, type CliContext } from '../context';
+
+export const DOCTOR_HELP = `Usage: shadow-upgrade doctor [options]
+
+Checks that this project and this Node can record and replay: the Node version
+(import recording, the replay sandbox), package.json and its lockfile, the
+recordings folder, and git (for review). Exits with 1 when something would
+stop shadow-upgrade from working.
+
+Options:
+      --dir <folder>   Recordings folder (default: .shadow)
+  -h, --help           Show this help
+`;
+
+/** The flags `doctorCommand` accepts; every one is described in its help. */
+export const DOCTOR_FLAGS = { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } } as const;
+
+export interface DoctorCheck {
+  status: 'ok' | 'warn' | 'fail';
+  message: string;
+}
+
+export interface DoctorEnvironment {
+  /** e.g. `22.15.0` */
+  node: string;
+  cwd: string;
+  /** Absolute recordings folder. */
+  dir: string;
+  /** Whether this Node has synchronous module hooks, needed to record `import`. */
+  moduleHooks: boolean;
+  /** Whether `cwd` is inside a git work tree. */
+  git: boolean;
+}
+
+/** Whether `dir` (or the nearest folder above it that exists) can be written. */
+function writable(dir: string): boolean {
+  let probe = dir;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) return false;
+    probe = parent;
+  }
+  try {
+    if (!fs.statSync(probe).isDirectory()) return false;
+    fs.accessSync(probe, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Every check, in the order they are shown. Pure apart from reading files, so it can be tested. */
+export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
+  const checks: DoctorCheck[] = [];
+  const [major = 0] = env.node.split('.').map(Number);
+  if (major < 20) {
+    checks.push({ status: 'fail', message: `Node ${env.node}: shadow-upgrade needs Node 20 or newer.` });
+  } else {
+    checks.push({ status: 'ok', message: `Node ${env.node}` });
+    checks.push(
+      env.moduleHooks
+        ? { status: 'ok', message: 'import is recorded (module hooks are available)' }
+        : { status: 'warn', message: 'import is not recorded on this Node, only require(); use Node 22.15+ or 23.5+ to record ES module imports' },
+    );
+    checks.push(
+      sandboxSupported(env.node)
+        ? { status: 'ok', message: 'replay runs sandboxed (stable permission model)' }
+        : { status: 'warn', message: 'replay runs without the sandbox on this Node; use Node 22.13+ or 23.5+ where checks run (CI)' },
+    );
+  }
+
+  const manifest = readPackageJson(env.cwd);
+  if (!manifest) {
+    checks.push({ status: 'warn', message: 'no package.json here: record needs --packages, and review needs one at the repository root' });
+  } else {
+    const dependencies = Object.keys(manifest.dependencies ?? {});
+    checks.push(
+      dependencies.length > 0
+        ? { status: 'ok', message: `package.json: ${dependencies.length} dependenc${dependencies.length === 1 ? 'y' : 'ies'} recorded by default` }
+        : { status: 'warn', message: 'package.json has no dependencies: name the packages to record with --packages' },
+    );
+    const lockfile = LOCKFILES.find((file) => fs.existsSync(path.join(env.cwd, file)));
+    checks.push(
+      lockfile
+        ? { status: 'ok', message: `${lockfile}: review reads exact versions from it` }
+        : { status: 'warn', message: 'no lockfile: review compares the ranges in package.json instead of exact versions' },
+    );
+  }
+
+  const shown = displayPath(env.dir, env.cwd);
+  if (!writable(env.dir)) {
+    checks.push({ status: 'fail', message: `recordings folder ${shown} cannot be written: choose another with --dir` });
+  } else {
+    const recorded = listRecorded(env.dir);
+    const packages = new Set(recorded.map((entry) => entry.pkg));
+    checks.push(
+      recorded.length > 0
+        ? { status: 'ok', message: `recordings in ${shown}: ${packages.size} package${packages.size === 1 ? '' : 's'}, ${recorded.length} version${recorded.length === 1 ? '' : 's'}` }
+        : { status: 'warn', message: `no recordings in ${shown} yet: run shadow-upgrade record -- <your test command>` },
+    );
+    const declared = new Set([...Object.keys(manifest?.dependencies ?? {}), ...Object.keys((manifest?.optionalDependencies as Record<string, string> | undefined) ?? {})]);
+    const stale = manifest ? [...packages].filter((pkg) => !declared.has(pkg)).sort() : [];
+    if (stale.length > 0) {
+      checks.push({ status: 'warn', message: `recorded but no longer a dependency: ${stale.join(', ')} (shadow-upgrade clean <package> deletes them)` });
+    }
+  }
+
+  checks.push(env.git ? { status: 'ok', message: 'git work tree: review can compare revisions' } : { status: 'warn', message: 'not a git work tree: review needs git to compare revisions' });
+  return checks;
+}
+
+function insideGitWorkTree(cwd: string): boolean {
+  try {
+    return execFileSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+const MARK: Record<DoctorCheck['status'], string> = { ok: '✓', warn: '!', fail: '✗' };
+
+export function doctorCommand(argv: string[], ctx: CliContext): number {
+  const { values, positionals } = parseFlags(argv, DOCTOR_FLAGS);
+  if (values.help) {
+    ctx.stdout(DOCTOR_HELP);
+    return 0;
+  }
+  if (positionals.length > 0) throw new UsageError(`Unexpected argument "${positionals[0]}"`);
+  const checks = doctorChecks({
+    node: process.versions.node,
+    cwd: ctx.cwd,
+    dir: recordingsDir(ctx.cwd, values.dir),
+    moduleHooks: typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function',
+    git: insideGitWorkTree(ctx.cwd),
+  });
+  ctx.stdout(`${checks.map((check) => `${MARK[check.status]} ${check.message}`).join('\n')}\n`);
+  const failed = checks.filter((check) => check.status === 'fail').length;
+  const warned = checks.filter((check) => check.status === 'warn').length;
+  ctx.stdout(failed > 0 ? `\n${failed} problem${failed === 1 ? '' : 's'} to fix before shadow-upgrade can work here.\n` : warned > 0 ? `\nReady, with ${warned} warning${warned === 1 ? '' : 's'}.\n` : '\nReady.\n');
+  return failed > 0 ? 1 : 0;
+}
