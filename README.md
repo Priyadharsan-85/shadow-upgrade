@@ -407,8 +407,11 @@ shadow-upgrade is **usable today, before 1.0**. What that means in practice:
 - **Not proven yet:** how often it finds real problems in real upgrades, and
   how often it is wrong. That is what the [upgrade study](docs/study.md) will
   measure.
-- **May still change before 1.0:** the recording format and the JSON report
-  fields. Release notes call out any change.
+- **Stable to build on:** the [recording format](docs/recording-format.md#stability)
+  (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
+  1). Fields can be added; removing or changing one needs a new major version.
+- **May still change before 1.0:** command-line flags and the wording of
+  reports. Release notes call out any change.
 
 What remains for 1.0 is tracked in
 [#80](https://github.com/Priyadharsan-85/shadow-upgrade/issues/80).
