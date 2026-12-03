@@ -122,6 +122,15 @@ Raise `--timeout` or record fewer calls with `--sample`.
 
 ## Pull requests (`review` and the GitHub Action)
 
+### `✂️ Shortened to fit a pull request comment`
+
+GitHub rejects comments longer than 65,536 characters. When the full report is
+longer (many changes, several upgrades, a long changelog range), the comment
+shows fewer change groups and leaves out the collapsed sections, or, for very
+large pull requests, one line per upgrade. Run `shadow-upgrade review` locally
+for the full report, or read the Action's `json-report` output in a later
+step.
+
 ### `Could not read package.json at "<revision>"`
 
 The base revision is not in the clone. In GitHub Actions, check out with
