@@ -3,6 +3,10 @@
 Each section starts with the message shadow-upgrade prints, then lists the
 usual causes in the order worth checking.
 
+Start with `shadow-upgrade doctor`: it checks the Node version (import
+recording, the replay sandbox), package.json and its lockfile, the recordings
+folder and git, and says what to fix.
+
 ## Recording
 
 ### `no calls were recorded`
