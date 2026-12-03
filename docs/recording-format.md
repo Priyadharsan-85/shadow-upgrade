@@ -136,6 +136,7 @@ else is an object with a `$t` tag:
 | `undefined` | `{ "$t": "undefined" }` |
 | `number` | `{ "$t": "number", "v": "NaN" }` (also `Infinity`, `-Infinity`, `-0`) |
 | `bigint` | `{ "$t": "bigint", "v": "10" }` |
+| `symbol` | `{ "$t": "symbol", "v": "id" }`: the description; replay passes a new symbol with it |
 | `date` | `{ "$t": "date", "v": 0 }` (`null` for an invalid date) |
 | `regexp` | `{ "$t": "regexp", "source": "a+", "flags": "g" }` |
 | `error` | `{ "$t": "error", "name": "TypeError", "message": "...", "code": "E_X" }` |
