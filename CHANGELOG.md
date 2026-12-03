@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `clean --keep-latest` keeps only the newest recorded version of each
+  package, `clean --older-than <days>` deletes sessions recorded before then
+  (for servers that record for weeks), and `clean --dry-run` lists what would
+  be deleted.
+- Fixed: recorded versions were listed in text order, so `2.0.0` came before
+  `2.0.0-rc.1`; they now follow semver. Changelog ranges also compare
+  prereleases with hyphens (`1.0.0-rc-1`) and versions with build metadata
+  correctly.
 - Reports say why calls were not compared: each reason for unstable and not
   replayed calls with its count, under the totals in the terminal and in a
   collapsed section of the pull request comment (`reasons` in JSON). (#70)
