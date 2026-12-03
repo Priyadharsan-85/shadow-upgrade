@@ -62,6 +62,7 @@ describe('CLI end to end', () => {
     assert.match(result.stdout, /invoice 05\/12\/2026/);
     assert.match(result.stdout, /tracking 07\/12\/2026/);
     assert.match(result.stderr, /easydate@2\.0\.0: 7 calls \(7 replayable\) in 1 session/);
+    assert.match(result.stderr, /next, check an upgrade: shadow-upgrade check easydate --to <version>\n/);
   });
 
   it('lists recordings', () => {
