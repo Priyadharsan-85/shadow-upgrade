@@ -154,6 +154,17 @@ describe('review', () => {
     assert.deepEqual(json.results[1], { name: 'ms', from: '2.0.0', to: '2.1.3', error: 'install failed' });
   });
 
+  it('writes the JSON report next to the Markdown one with --json-output', async () => {
+    const result = await run(['--output', 'out/report.md', '--json-output', 'out/report.json'], { dayjs: 'review', ms: 'safe' });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(fs.readFileSync(path.join(repo, 'out', 'report.md'), 'utf8'), /## Shadow Upgrade/);
+    const json = JSON.parse(fs.readFileSync(path.join(repo, 'out', 'report.json'), 'utf8')) as { schemaVersion: number; results: { pkg: string; verdict: string }[] };
+    assert.equal(json.schemaVersion, 1);
+    assert.deepEqual(json.results.map((item) => `${item.pkg}:${item.verdict}`), ['dayjs:review', 'ms:safe']);
+    assert.match(result.stderr, /JSON report written to .*report\.json/);
+  });
+
   it('replays sandboxed unless --no-sandbox is given', async () => {
     const sandboxed = await run([], { dayjs: 'safe', ms: 'safe' });
     assert.deepEqual(sandboxed.calls.map((options) => options.sandbox), [undefined, undefined], 'default: the sandbox is on');
