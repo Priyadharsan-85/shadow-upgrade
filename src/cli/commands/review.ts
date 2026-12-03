@@ -75,21 +75,24 @@ export interface ReviewDependencies {
   analyze: (options: AnalyzeOptions) => Promise<Report>;
 }
 
+/** The flags `reviewCommand` accepts; every one is described in its help. */
+export const REVIEW_FLAGS = {
+  base: { type: 'string' },
+  head: { type: 'string' },
+  dir: { type: 'string' },
+  format: { type: 'string' },
+  output: { type: 'string' },
+  'json-output': { type: 'string' },
+  'fail-on': { type: 'string' },
+  timeout: { type: 'string' },
+  'cache-dir': { type: 'string' },
+  'no-sandbox': { type: 'boolean' },
+  ...EXPLAIN_FLAGS,
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
 export async function reviewCommand(argv: string[], ctx: CliContext, deps: ReviewDependencies = { analyze }): Promise<number> {
-  const { values } = parseFlags(argv, {
-    base: { type: 'string' },
-    head: { type: 'string' },
-    dir: { type: 'string' },
-    format: { type: 'string' },
-    output: { type: 'string' },
-    'json-output': { type: 'string' },
-    'fail-on': { type: 'string' },
-    timeout: { type: 'string' },
-    'cache-dir': { type: 'string' },
-    'no-sandbox': { type: 'boolean' },
-    ...EXPLAIN_FLAGS,
-    help: { type: 'boolean', short: 'h' },
-  });
+  const { values } = parseFlags(argv, REVIEW_FLAGS);
   if (values.help) {
     ctx.stdout(REVIEW_HELP);
     return 0;
