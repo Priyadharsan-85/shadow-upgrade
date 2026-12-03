@@ -136,6 +136,8 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
     for (const entry of recorded) {
       ctx.stderr(`shadow-upgrade: ${entry.pkg}@${entry.version}: ${entry.calls} calls (${entry.replayable} replayable) in ${entry.sessions} session(s)\n`);
     }
+    const first = recorded.find((entry) => entry.replayable > 0);
+    if (first) ctx.stderr(`shadow-upgrade: next, check an upgrade: shadow-upgrade check ${first.pkg} --to <version>\n`);
   }
   return code;
 }
