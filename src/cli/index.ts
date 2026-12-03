@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
-import path from 'node:path';
 import { AnalyzeError } from '../analyze';
 import { shouldUseColor } from '../report';
 import { checkCommand } from './commands/check';
@@ -8,6 +6,7 @@ import { recordCommand } from './commands/record';
 import { reviewCommand } from './commands/review';
 import { cleanCommand, statsCommand } from './commands/stats';
 import { UsageError, type CliContext } from './context';
+import { toolVersion } from '../version';
 
 export const HELP = `shadow-upgrade: catch silent breaking changes before you merge a dependency upgrade.
 
@@ -27,21 +26,8 @@ Quick start:
   npx shadow-upgrade check dayjs --to latest
 `;
 
-/** Version of this tool, read from the nearest package.json named "shadow-upgrade". */
-export function version(): string {
-  let dir = __dirname;
-  for (;;) {
-    try {
-      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { name?: string; version?: string };
-      if (manifest.name === 'shadow-upgrade' && manifest.version) return manifest.version;
-    } catch {
-      // keep walking up
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return 'unknown';
-    dir = parent;
-  }
-}
+/** Version of this tool. Kept for callers of the CLI module; see `toolVersion`. */
+export const version = toolVersion;
 
 export async function main(argv: string[], ctx: CliContext): Promise<number> {
   const [command, ...rest] = argv;
