@@ -55,6 +55,12 @@ command from your project root, or name the packages with `--packages`.
 `check` looks in `.shadow` in the current folder. Record first, run `check` from
 the same folder, or point to the recordings with `--dir`.
 
+### `No recordings of "<package>" <version>. Recorded versions: <versions>.`
+
+`--recorded` names a version that was never recorded. Pass one of the versions
+listed, or leave `--recorded` out to use the version with the most calls.
+`shadow-upgrade stats <package>` shows them all.
+
 ### `N record(s) use recording format v2, which this version of shadow-upgrade (format v1) does not read`
 
 The recordings were made by a newer shadow-upgrade than the one running the

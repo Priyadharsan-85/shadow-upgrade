@@ -23,15 +23,23 @@ Then:
 
 ```bash
 cd examples/quickcart
-npm install                      # links the easydate 2.0.0 fixture
+npm install                # links the easydate 2.0.0 fixture
+npm run shadow:record      # runs the shop and records 30 calls
+npm run shadow:check       # replays them on easydate 3.0.0
+```
+
+`npm run shadow:comment` prints the pull request comment instead, and
+`npm run shadow:clean` removes the recording. The scripts run the CLI built in
+this repository:
+
+```bash
 node ../../dist/cli/index.js record -- node index.js
 node ../../dist/cli/index.js check easydate \
   --from-dir ../../test/fixtures/easydate-2 \
   --to-dir ../../test/fixtures/easydate-3
 ```
 
-Add `--format markdown` to see the pull request comment, or `--fail-on changed`
-to get exit code 1. `node ../../dist/cli/index.js clean` removes the recording.
+Add `--fail-on changed` to the check to get exit code 1.
 
 > **Why `--from-dir`?** The fixture is called `easydate`, and an unrelated
 > package with that name exists on npm. Without `--from-dir`, the baseline would

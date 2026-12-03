@@ -52,7 +52,8 @@
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test": "npm run build && npm run build:test && node scripts/run-tests.js",
     "prepublishOnly": "npm run clean && npm test",
-    "check:package": "node scripts/check-package.js"
+    "check:package": "node scripts/check-package.js",
+    "check:changelog": "node scripts/check-changelog.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

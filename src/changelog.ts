@@ -5,6 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { compareVersions } from './versions';
+
+export { compareVersions };
 
 export interface ChangelogEntry {
   version: string;
@@ -75,22 +78,6 @@ export function parseChangelog(text: string): ChangelogEntry[] {
     entries[entries.length - 1]?.lines.push(lines[i] ?? '');
   }
   return entries.map((entry) => ({ version: entry.version, text: entry.lines.join('\n').trim() }));
-}
-
-/** Compares two semver versions; prereleases sort before their release. */
-export function compareVersions(a: string, b: string): number {
-  const [coreA = '', preA] = a.split('-', 2);
-  const [coreB = '', preB] = b.split('-', 2);
-  const partsA = coreA.split('.').map(Number);
-  const partsB = coreB.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    const diff = (partsA[i] ?? 0) - (partsB[i] ?? 0);
-    if (diff !== 0) return Math.sign(diff);
-  }
-  if (preA === preB) return 0;
-  if (preA === undefined) return 1;
-  if (preB === undefined) return -1;
-  return preA.localeCompare(preB, undefined, { numeric: true });
 }
 
 /** Entries after `from`, up to and including `to`, newest first. */

@@ -174,8 +174,8 @@ You get the report shown at the top of this page.
 - **Commit recordings** (`.shadow/`) if you want CI to use them, or let the
   GitHub Action record on the base branch for you.
 - **After an upgrade is merged,** record again so the new version becomes the
-  baseline, then drop the old recordings with `clean dayjs@1.11.10` (or
-  `clean dayjs` before recording, to start over).
+  baseline, then drop the old recordings with `clean dayjs --keep-latest` (or
+  `clean dayjs@1.11.10`). Add `--dry-run` to see what would be deleted.
 - **Custom sensitive fields:** `--redact-keys aadhaar,pan`.
 - **Recording a real server?** Read [Recording real traffic](docs/production.md)
   first: what to record, sample rates from measured costs, and preloading with
@@ -359,8 +359,8 @@ easydate(1796083200000).add(2).format()
 | `record -- <command>` | Runs the command with the recorder preloaded |
 | `check <pkg> --to <version>` | Replays the recorded calls on the recorded and target versions |
 | `review --base <revision>` | Checks every upgraded dependency between two revisions (CI) |
-| `stats [<package>]` | Lists recorded packages and call counts (`--json` for scripts) |
-| `clean [<package>[@<version>]]` | Deletes all recordings, or those of one package or version |
+| `stats [<package>]` | Lists recorded packages, call counts and when each was last recorded (`--json` for scripts) |
+| `clean [<package>[@<version>]]` | Deletes all recordings, those of one package or version, older sessions (`--older-than <days>`) or all but the newest version (`--keep-latest`) |
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.

@@ -32,6 +32,27 @@ jobs:
       - name: Check the npm package
         run: npm run check:package
 
+  example:
+    name: The quickcart demo works as the README says
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Record and check the demo
+        working-directory: examples/quickcart
+        run: |
+          npm install --no-audit --no-fund
+          npm run shadow:record
+          npm run shadow:check | tee check.txt
+          grep -F 'compared 30 · same 20 · changed 10' check.txt
+          npm run shadow:comment | grep -F '### Shadow Upgrade: `easydate` 2.0.0 → 3.0.0'
+          npm run shadow:clean
+
   action:
     name: GitHub Action end to end
     runs-on: ubuntu-latest

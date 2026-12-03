@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { Report } from '../src/analyze';
-import { COMMENT_MARKER, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
+import { COMMENT_MARKER, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
 import { repoRoot } from './helpers';
 
 const report: Report = {
@@ -47,6 +47,11 @@ describe('markdown report', () => {
 
   it('starts with a marker CI can find', () => {
     assert.ok(md.startsWith(`${COMMENT_MARKER}\n`));
+  });
+
+  it('names the shadow-upgrade version that wrote it in the footer', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { version: string };
+    assert.ok(md.trimEnd().endsWith(`[shadow-upgrade](${PROJECT_URL}) ${manifest.version}</sub>`), md.slice(-200));
   });
 
   it('shows the headline, totals and every important change', () => {

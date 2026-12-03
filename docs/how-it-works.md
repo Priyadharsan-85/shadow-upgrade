@@ -108,6 +108,12 @@ Records are buffered and appended to
 next to a `<session>.meta.json` with Node version, platform, time zone, locale
 and redaction settings. See [recording-format.md](recording-format.md).
 
+[`recordings.ts`](../src/recordings.ts) reads them back for `check`, `stats` and
+`clean`. Every record carries the format version `v`; records with a higher
+`v` than this build knows are counted apart and reported, never guessed at.
+Versions are ordered by semver ([`versions.ts`](../src/versions.ts)), so
+prereleases come before their release.
+
 ## 2. Replaying
 
 [`install.ts`](../src/replay/install.ts) installs a version into its own
@@ -164,6 +170,12 @@ the shape of the difference, then sorted by severity and number of calls.
 
 The same report renders as colored text, Markdown for pull request comments
 (with a hidden marker so CI can update its own comment), or JSON.
+`--json-output` writes the JSON next to another format from the same replay.
+
+The JSON starts with `schemaVersion` and the tool version, and
+[`json-report-docs.test.ts`](../test/json-report-docs.test.ts) fails when the
+report gains a field that [json-report.md](json-report.md) does not describe,
+so the documented shape and the real one cannot drift apart.
 
 ### The package's own changelog
 

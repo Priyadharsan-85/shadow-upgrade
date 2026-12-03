@@ -145,6 +145,13 @@ describe('analyze', () => {
     await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' } }), AnalyzeError);
   });
 
+  it('lists the recorded versions when another one is asked for', async () => {
+    await assert.rejects(
+      analyze({ pkg: 'easydate', dir, recordedVersion: '1.0.0', to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache } }),
+      (error: Error) => error instanceof AnalyzeError && error.message === 'No recordings of "easydate" 1.0.0. Recorded versions: 2.0.0. Pass one of them to --recorded.',
+    );
+  });
+
   it('fails clearly when every record uses a newer recording format', async () => {
     const future = tempDir('analyze-future');
     try {

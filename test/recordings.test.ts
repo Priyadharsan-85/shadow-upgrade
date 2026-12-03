@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { RecordingStore, versionDir } from '../src/recorder/store';
-import { listRecorded, loadRecordings, matchesSpec, newerFormatWarning, parsePackageSpec, parseVersionFolder, recordedVersions } from '../src/recordings';
+import { listRecorded, listSessions, loadRecordings, matchesSpec, newerFormatWarning, parsePackageSpec, parseVersionFolder, recordedVersions } from '../src/recordings';
 import type { CallRecord } from '../src/types';
 
 const record = (session: string, id: number, version = '2.0.0', replayable = true): CallRecord => ({
@@ -81,6 +81,35 @@ describe('recordings', () => {
 
     assert.equal(loadRecordings(root, '@acme/dates', '1.0.0')?.records.length, 1);
     assert.equal(loadRecordings(root, 'missing'), undefined);
+  });
+
+  it('lists sessions oldest first, by metadata or file time', () => {
+    const old = new RecordingStore(root, 'old');
+    old.writeMeta({ v: 1, session: 'old', pkg: '@acme/dates', version: '2.0.0', node: 'v24', platform: 'linux', timeZone: 'UTC', locale: 'en', startedAt: 1_000 });
+    old.add(record('old', 1));
+    old.add(record('old', 2));
+    old.flush();
+    const bare = new RecordingStore(root, 'bare');
+    bare.add(record('bare', 1));
+    bare.flush();
+    const bareFile = path.join(versionDir(root, '@acme/dates', '2.0.0'), 'bare.jsonl');
+    fs.utimesSync(bareFile, new Date(5_000), new Date(5_000));
+
+    const sessions = listSessions(root);
+    assert.deepEqual(
+      sessions.map(({ session, startedAt, calls, files }) => ({ session, startedAt, calls, files: files.map((file) => path.basename(file)) })),
+      [
+        { session: 'old', startedAt: 1_000, calls: 2, files: ['old.jsonl', 'old.meta.json'] },
+        { session: 'bare', startedAt: 5_000, calls: 1, files: ['bare.jsonl'] },
+      ],
+    );
+  });
+
+  it('lists versions in semver order', () => {
+    const store = new RecordingStore(root, 'a');
+    for (const version of ['2.0.0', '2.0.0-rc.1', '10.0.0', '2.0.0-beta.2', '9.1.0']) store.add(record('a', 1, version));
+    store.flush();
+    assert.deepEqual(recordedVersions(root, '@acme/dates'), ['2.0.0-beta.2', '2.0.0-rc.1', '2.0.0', '9.1.0', '10.0.0']);
   });
 
   it('counts records in a newer format apart from unreadable lines', () => {
