@@ -75,6 +75,22 @@ export function parseVersionFolder(folder: string): { pkg: string; version: stri
   return version ? { pkg, version } : undefined;
 }
 
+/**
+ * Splits what a user typed to name recordings: `dayjs`, `dayjs@1.11.0`,
+ * `@scope/name` or `@scope/name@1.0.0`.
+ */
+export function parsePackageSpec(spec: string): { pkg: string; version?: string } {
+  const at = spec.indexOf('@', spec.startsWith('@') ? 1 : 0);
+  if (at <= 0) return { pkg: spec };
+  const version = spec.slice(at + 1);
+  return version ? { pkg: spec.slice(0, at), version } : { pkg: spec.slice(0, at) };
+}
+
+/** Whether a recorded version is named by a spec from `parsePackageSpec`. */
+export function matchesSpec(entry: { pkg: string; version: string }, spec: { pkg: string; version?: string }): boolean {
+  return entry.pkg === spec.pkg && (spec.version === undefined || entry.version === spec.version);
+}
+
 /** Lists every recorded package version under a recordings root. */
 export function listRecorded(root: string): RecordedVersion[] {
   const base = path.join(root, RECORDINGS_DIR);

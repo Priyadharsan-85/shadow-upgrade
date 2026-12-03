@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { RecordingStore, versionDir } from '../src/recorder/store';
-import { listRecorded, loadRecordings, newerFormatWarning, parseVersionFolder, recordedVersions } from '../src/recordings';
+import { listRecorded, loadRecordings, matchesSpec, newerFormatWarning, parsePackageSpec, parseVersionFolder, recordedVersions } from '../src/recordings';
 import type { CallRecord } from '../src/types';
 
 const record = (session: string, id: number, version = '2.0.0', replayable = true): CallRecord => ({
@@ -36,6 +36,17 @@ describe('recordings', () => {
     assert.deepEqual(parseVersionFolder('@acme+dates@1.2.3'), { pkg: '@acme/dates', version: '1.2.3' });
     assert.deepEqual(parseVersionFolder('dayjs@1.11.0-beta.1'), { pkg: 'dayjs', version: '1.11.0-beta.1' });
     assert.equal(parseVersionFolder('no-version'), undefined);
+  });
+
+  it('parses package specs, scoped or not, with or without a version', () => {
+    assert.deepEqual(parsePackageSpec('dayjs'), { pkg: 'dayjs' });
+    assert.deepEqual(parsePackageSpec('dayjs@1.11.0'), { pkg: 'dayjs', version: '1.11.0' });
+    assert.deepEqual(parsePackageSpec('@acme/dates'), { pkg: '@acme/dates' });
+    assert.deepEqual(parsePackageSpec('@acme/dates@2.0.0-rc.1'), { pkg: '@acme/dates', version: '2.0.0-rc.1' });
+    assert.deepEqual(parsePackageSpec('dayjs@'), { pkg: 'dayjs' });
+    assert.equal(matchesSpec({ pkg: 'dayjs', version: '1.0.0' }, { pkg: 'dayjs' }), true);
+    assert.equal(matchesSpec({ pkg: 'dayjs', version: '1.0.0' }, { pkg: 'dayjs', version: '2.0.0' }), false);
+    assert.equal(matchesSpec({ pkg: 'dayjs-ext', version: '1.0.0' }, { pkg: 'dayjs' }), false);
   });
 
   it('lists and loads sessions in call order', () => {
