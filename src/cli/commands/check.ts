@@ -1,4 +1,5 @@
 import { explainReport } from '../../explain';
+import { changeAnnotations, workflowCommand } from '../annotations';
 import { analyze } from '../../analyze';
 import { fitMarkdown, renderJson, renderMarkdown, renderText } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, sourceFromFlags, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
@@ -99,6 +100,8 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     const file = writeFile(ctx.cwd, values['json-output'], json);
     ctx.stderr(`shadow-upgrade: JSON report written to ${file}\n`);
   }
+  // In GitHub Actions, link each change to the lines of the app that make the call.
+  if (ctx.env.GITHUB_ACTIONS === 'true') for (const annotation of changeAnnotations([report])) ctx.stderr(workflowCommand(annotation));
   if (report.verdict === 'unknown') ctx.stderr(unverifiedWarning(`${pkg} ${report.from.version} → ${report.to.version}`, unknownReason(report), ctx.env));
   return shouldFail(report.verdict, failOn) ? 1 : 0;
 }

@@ -1,4 +1,5 @@
 import { explainReport } from '../../explain';
+import { changeAnnotations, workflowCommand } from '../annotations';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
@@ -183,6 +184,8 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     const file = writeFile(ctx.cwd, values['json-output'], json);
     ctx.stderr(`shadow-upgrade: JSON report written to ${file}\n`);
   }
+  // In GitHub Actions, link each change to the lines of the app that make the call.
+  if (ctx.env.GITHUB_ACTIONS === 'true') for (const annotation of changeAnnotations(reports)) ctx.stderr(workflowCommand(annotation));
   for (const item of checked) {
     const subject = `${item.change.name} ${item.change.from} → ${item.change.to}`;
     if (item.error !== undefined) ctx.stderr(unverifiedWarning(subject, `the check failed (${item.error})`, ctx.env));
