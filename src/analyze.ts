@@ -3,7 +3,7 @@ import { compareSeverity, diffOutcomes, maxSeverity, typeOf, type DiffEntry, typ
 import { inputValues, partitionNoise } from './diff/noise';
 import { packageDir } from './pkg';
 import { preview, previewArgs, previewOutcome } from './preview';
-import { loadRecordings, newerFormatWarning } from './recordings';
+import { loadRecordings, newerFormatWarning, recordedVersions } from './recordings';
 import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
 import { recordKey, replay, sandboxSupported } from './replay/runner';
 import type { CallRecord, Encoded, Outcome } from './types';
@@ -361,6 +361,10 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
   const now = options.now ?? Date.now();
   const loaded = loadRecordings(options.dir, options.pkg, options.recordedVersion);
   if (!loaded) {
+    const versions = options.recordedVersion ? recordedVersions(options.dir, options.pkg) : [];
+    if (versions.length > 0) {
+      throw new AnalyzeError(`No recordings of "${options.pkg}" ${options.recordedVersion}. Recorded versions: ${versions.join(', ')}. Pass one of them to --recorded.`);
+    }
     throw new AnalyzeError(`No recordings found for "${options.pkg}" in ${options.dir}. Record some first: shadow-upgrade record -- <your command>`);
   }
   const warnings: string[] = [];
