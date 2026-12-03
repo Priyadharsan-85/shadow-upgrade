@@ -30,6 +30,10 @@
 - `stats <package>` lists one package's recorded versions, and `stats --json`
   prints the list for scripts. `clean <package>` and `clean <package>@<version>`
   delete only those recordings, for after an upgrade is merged.
+- `review --json-output <file>` writes the JSON report as well as the Markdown
+  one, and the GitHub Action exposes it as the `json-report` output, so later
+  steps can act on the verdicts (label a pull request, post to chat) without
+  replaying again.
 
 ## 0.10.2 (2026-12-01)
 
