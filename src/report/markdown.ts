@@ -23,6 +23,41 @@ export interface MarkdownOptions {
   maxCallsites?: number;
   /** Heading level of the title (default 3). */
   headingLevel?: number;
+  /** Leave out the collapsed sections: minor differences, the changelog range and the reasons. */
+  compact?: boolean;
+}
+
+/** GitHub rejects comments longer than 65,536 characters; stay a little below. */
+export const COMMENT_LIMIT = 65_000;
+
+/** From full detail to the least, tried in order until the report fits. */
+export const DETAIL_LEVELS: readonly MarkdownOptions[] = [{}, { maxGroups: 10 }, { maxGroups: 5, compact: true }, { maxGroups: 2, compact: true }, { maxGroups: 0, compact: true }];
+
+/**
+ * Renders a report so it fits in a comment: at each detail level in turn, then
+ * with `summary` if given, then cut at a line. A shortened report starts with
+ * a note saying so and where the full one is (`fullReport`).
+ */
+export function fitMarkdown(render: (options: MarkdownOptions) => string, fullReport: string, summary?: () => string, limit = COMMENT_LIMIT): string {
+  const full = render(DETAIL_LEVELS[0] ?? {});
+  if (full.length <= limit) return full;
+  const note = `> ✂️ Shortened to fit a pull request comment. ${fullReport}\n\n`;
+  const withNote = (text: string): string => text.replace(`${COMMENT_MARKER}\n`, `${COMMENT_MARKER}\n${note}`);
+  const candidates = [...DETAIL_LEVELS.slice(1).map((options) => () => render(options)), ...(summary ? [summary] : [])];
+  let last = full;
+  for (const candidate of candidates) {
+    last = withNote(candidate());
+    if (last.length <= limit) return last;
+  }
+  // Still too long (hundreds of upgrades): keep whole lines up to the limit.
+  const kept: string[] = [];
+  let length = 0;
+  for (const line of last.split('\n')) {
+    if (length + line.length + 1 > limit) break;
+    kept.push(line);
+    length += line.length + 1;
+  }
+  return `${kept.join('\n')}\n`;
 }
 
 const code = (text: string): string => `\`${text.replace(/`/g, "'")}\``;
@@ -110,7 +145,7 @@ function renderGroup(group: ChangeGroup, report: Report, options: Required<Markd
 
 /** A pull request comment describing the report. */
 export function renderMarkdown(report: Report, options: MarkdownOptions = {}): string {
-  const resolved: Required<MarkdownOptions> = { maxGroups: 20, maxCallsites: 5, headingLevel: 3, ...options };
+  const resolved: Required<MarkdownOptions> = { maxGroups: 20, maxCallsites: 5, headingLevel: 3, compact: false, ...options };
   const h = '#'.repeat(resolved.headingLevel);
   const t = report.totals;
   const lines: string[] = [
@@ -131,13 +166,15 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
   if (important.length > resolved.maxGroups) {
     lines.push(`_…and ${plural(important.length - resolved.maxGroups, 'more change')}. Run \`shadow-upgrade check\` locally for the full list._`, '');
   }
-  if (minor.length > 0) {
+  if (minor.length > 0 && !resolved.compact) {
     lines.push(`<details><summary>${plural(minor.length, 'minor difference')} (new properties, internal state)</summary>`, '');
     for (const group of minor) lines.push(`- ${code(group.label)}: ${group.summary}`);
     lines.push('', '</details>', '');
   }
-  lines.push(...renderChangelog(report));
-  lines.push(...renderReasons(report));
+  if (!resolved.compact) {
+    lines.push(...renderChangelog(report));
+    lines.push(...renderReasons(report));
+  }
   if (report.warnings.length > 0) {
     lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
   }
