@@ -4,7 +4,7 @@ import Module from 'node:module';
 import path from 'node:path';
 import { displayPath } from '../../callsite';
 import { LOCKFILES } from '../../lockfiles';
-import { readPackageJson } from '../../pkg';
+import { packageDir, readPackageJson } from '../../pkg';
 import { listRecorded } from '../../recordings';
 import { sandboxSupported } from '../../replay/runner';
 import { parseFlags, recordingsDir, UsageError, type CliContext } from '../context';
@@ -142,6 +142,18 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
     const stale = manifest ? [...packages].filter((pkg) => !declared.has(pkg)).sort() : [];
     if (stale.length > 0) {
       checks.push({ status: 'warn', message: `recorded but no longer a dependency: ${stale.join(', ')} (shadow-upgrade clean <package> deletes them)` });
+    }
+    // Recordings of an older (or newer) version than the one installed make checks start from
+    // a version the project no longer runs: results that differ show up as unstable.
+    for (const pkg of [...packages].filter((name) => declared.has(name)).sort()) {
+      const installed = readPackageJson(packageDir(env.cwd, pkg))?.version;
+      const versions = recorded.filter((entry) => entry.pkg === pkg).map((entry) => entry.version);
+      if (installed && !versions.includes(installed)) {
+        checks.push({
+          status: 'warn',
+          message: `${pkg}: recorded ${versions.join(', ')}, installed ${installed}; record again so checks start from the version you run`,
+        });
+      }
     }
   }
 
