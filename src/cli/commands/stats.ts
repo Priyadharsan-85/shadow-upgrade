@@ -16,9 +16,15 @@ Options:
   -h, --help           Show this help
 `;
 
-export const CLEAN_HELP = `Usage: shadow-upgrade clean [--dir <folder>]
+export const CLEAN_HELP = `Usage: shadow-upgrade clean [<package>[@<version>]] [--dir <folder>]
 
-Deletes all recordings in the folder (default: .shadow).
+Deletes recordings in the folder (default: .shadow): all of them, every
+version of one package, or one version.
+
+Examples:
+  shadow-upgrade clean
+  shadow-upgrade clean dayjs
+  shadow-upgrade clean @scope/name@1.0.0
 `;
 
 export function statsCommand(argv: string[], ctx: CliContext): number {
@@ -53,9 +59,24 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
 }
 
 export function cleanCommand(argv: string[], ctx: CliContext): number {
-  const { values } = parseFlags(argv, { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } });
+  const { values, positionals } = parseFlags(argv, { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } });
   if (values.help) {
     ctx.stdout(CLEAN_HELP);
+    return 0;
+  }
+  if (positionals.length > 1) throw new UsageError('clean takes at most one package, e.g.: shadow-upgrade clean dayjs');
+  if (positionals[0] !== undefined) {
+    const dir = recordingsDir(ctx.cwd, values.dir);
+    const spec = parsePackageSpec(positionals[0]);
+    const matching = listRecorded(dir).filter((entry) => matchesSpec(entry, spec));
+    if (matching.length === 0) {
+      ctx.stdout(`No recordings of ${positionals[0]} to clean.\n`);
+      return 0;
+    }
+    for (const entry of matching) {
+      fs.rmSync(entry.dir, { recursive: true, force: true });
+      ctx.stdout(`Deleted ${entry.pkg}@${entry.version} (${entry.calls} call${entry.calls === 1 ? '' : 's'})\n`);
+    }
     return 0;
   }
   const target = path.join(recordingsDir(ctx.cwd, values.dir), RECORDINGS_DIR);
