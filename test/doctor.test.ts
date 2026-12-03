@@ -67,6 +67,19 @@ describe('doctor', () => {
     assert.deepEqual(eol('30.0.0', '2026-12-03T00:00:00Z'), [], 'a release missing from the table is not guessed about');
   });
 
+  it('warns when the recorded version is not the one installed', () => {
+    const installed = path.join(project, 'node_modules', 'dayjs');
+    fs.mkdirSync(installed, { recursive: true });
+    try {
+      fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'dayjs', version: '1.11.13' }));
+      assert.ok(summary(doctorChecks(env())).includes('warn: dayjs: recorded 1.11.10, installed 1.11.13; record again so checks start from the version you run'));
+      fs.writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'dayjs', version: '1.11.10' }));
+      assert.ok(!summary(doctorChecks(env())).some((line) => line.includes('installed')), 'no warning when they match');
+    } finally {
+      fs.rmSync(path.join(project, 'node_modules'), { recursive: true, force: true });
+    }
+  });
+
   it('fails when the recordings folder cannot be written', () => {
     fs.writeFileSync(path.join(project, 'blocked'), '');
     const checks = doctorChecks(env({ dir: path.join(project, 'blocked', 'inside') }));
