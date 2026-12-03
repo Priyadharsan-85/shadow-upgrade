@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.1 (2026-12-03)
 
 - `doctor` warns when the running Node version is past its end of life (Node
   20 since 2026-04-30) and names the long-term releases still supported. (#93)
