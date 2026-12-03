@@ -53,6 +53,9 @@
   report as well as the report in `--format`, and the GitHub Action exposes it as the `json-report` output, so later
   steps can act on the verdicts (label a pull request, post to chat) without
   replaying again.
+- Fixed: a report longer than GitHub allows for a comment (65,536 characters)
+  made the Action post nothing. Markdown reports now shorten themselves to fit,
+  with fewer details and then one line per upgrade, and say so at the top. (#85)
 
 ## 0.10.2 (2026-12-01)
 
