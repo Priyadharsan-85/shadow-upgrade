@@ -67,3 +67,39 @@ describe('docs/production.md', () => {
     }
   });
 });
+
+/** GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens. */
+function anchorOf(heading: string): string {
+  return heading
+    .trim()
+    .toLowerCase()
+    .replace(/<[^>]+>/g, '')
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-');
+}
+
+function markdownFiles(): string[] {
+  const docs = fs.readdirSync(path.join(repoRoot, 'docs')).filter((file) => file.endsWith('.md')).map((file) => path.join('docs', file));
+  return ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', path.join('examples', 'quickcart', 'README.md'), ...docs];
+}
+
+describe('links in the documentation', () => {
+  const anchors = (file: string): Set<string> => {
+    const text = read(file).replace(/```[\s\S]*?```/g, '');
+    return new Set([...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) => anchorOf(match[1] as string)));
+  };
+
+  for (const file of markdownFiles()) {
+    it(`${file} links only to files and headings that exist`, () => {
+      const text = read(file).replace(/```[\s\S]*?```/g, '');
+      for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+        const target = match[1] as string;
+        if (/^[a-z]+:/i.test(target)) continue;
+        const [relative, anchor] = target.split('#') as [string, string | undefined];
+        const resolved = relative === '' ? file : path.join(path.dirname(file), relative);
+        assert.ok(fs.existsSync(path.join(repoRoot, resolved)), `${file}: ${target} points to a missing file`);
+        if (anchor && resolved.endsWith('.md')) assert.ok(anchors(resolved).has(anchor), `${file}: ${target} points to a missing heading`);
+      }
+    });
+  }
+});
