@@ -133,6 +133,20 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
   return { pkg, version: chosen.version, records, metas, malformed, newer };
 }
 
+/**
+ * "14 records use recording format v2, which ..." for records this version
+ * cannot read, or undefined when there are none.
+ */
+export function newerFormatWarning(newer: Record<number, number>): string | undefined {
+  const formats = Object.keys(newer)
+    .map(Number)
+    .sort((a, b) => a - b);
+  if (formats.length === 0) return undefined;
+  const count = formats.reduce((sum, format) => sum + (newer[format] ?? 0), 0);
+  const names = formats.map((format) => `v${format}`).join(', ');
+  return `${count} record(s) use recording format ${names}, which this version of shadow-upgrade (format v${RECORDING_FORMAT}) does not read; they were ignored. Upgrade shadow-upgrade to check them.`;
+}
+
 export function recordedVersions(root: string, pkg: string): string[] {
   return listRecorded(root)
     .filter((entry) => entry.pkg === pkg)
