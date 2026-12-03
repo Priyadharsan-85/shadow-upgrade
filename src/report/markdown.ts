@@ -30,6 +30,12 @@ export interface MarkdownOptions {
 /** GitHub rejects comments longer than 65,536 characters; stay a little below. */
 export const COMMENT_LIMIT = 65_000;
 
+/**
+ * A GitHub Actions job summary may hold 1 MiB. Characters are counted, not
+ * bytes, so stay well below for reports with non-ASCII text.
+ */
+export const SUMMARY_LIMIT = 900_000;
+
 /** From full detail to the least, tried in order until the report fits. */
 export const DETAIL_LEVELS: readonly MarkdownOptions[] = [{}, { maxGroups: 10 }, { maxGroups: 5, compact: true }, { maxGroups: 2, compact: true }, { maxGroups: 0, compact: true }];
 
