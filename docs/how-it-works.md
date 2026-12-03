@@ -108,6 +108,12 @@ Records are buffered and appended to
 next to a `<session>.meta.json` with Node version, platform, time zone, locale
 and redaction settings. See [recording-format.md](recording-format.md).
 
+[`recordings.ts`](../src/recordings.ts) reads them back for `check`, `stats` and
+`clean`. Every record carries the format version `v`; records with a higher
+`v` than this build knows are counted apart and reported, never guessed at.
+Versions are ordered by semver ([`versions.ts`](../src/versions.ts)), so
+prereleases come before their release.
+
 ## 2. Replaying
 
 [`install.ts`](../src/replay/install.ts) installs a version into its own
