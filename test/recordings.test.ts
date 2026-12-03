@@ -83,6 +83,13 @@ describe('recordings', () => {
     assert.equal(loadRecordings(root, 'missing'), undefined);
   });
 
+  it('lists versions in semver order', () => {
+    const store = new RecordingStore(root, 'a');
+    for (const version of ['2.0.0', '2.0.0-rc.1', '10.0.0', '2.0.0-beta.2', '9.1.0']) store.add(record('a', 1, version));
+    store.flush();
+    assert.deepEqual(recordedVersions(root, '@acme/dates'), ['2.0.0-beta.2', '2.0.0-rc.1', '2.0.0', '9.1.0', '10.0.0']);
+  });
+
   it('counts records in a newer format apart from unreadable lines', () => {
     const store = new RecordingStore(root, 'a');
     store.add(record('a', 1));
