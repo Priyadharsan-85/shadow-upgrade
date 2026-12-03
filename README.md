@@ -259,8 +259,25 @@ jobs:
 | `comment` | `true` | Post or update one pull request comment with the report. |
 | `github-token` | `github.token` | Token used to comment. |
 
-Outputs: `report` (path of the Markdown report) and `exit-code` (`0` ok, `1`
-fail-on reached, `2` error).
+Outputs: `report` (path of the Markdown report), `json-report` (path of the
+[JSON report](docs/json-report.md)) and `exit-code` (`0` ok, `1` fail-on
+reached, `2` error). For example, to label pull requests with a breaking change:
+
+```yaml
+      - uses: Priyadharsan-85/shadow-upgrade@v0
+        id: shadow
+        with:
+          fail-on: never
+      - name: Label breaking upgrades # needs permissions: pull-requests: write
+        env:
+          JSON_REPORT: ${{ steps.shadow.outputs.json-report }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if jq -e 'any(.results[]; .verdict == "breaking")' "$JSON_REPORT"; then
+            gh pr edit "$PR" --add-label breaking-upgrade
+          fi
+```
 
 <details>
 <summary><b>What the pull request comment looks like</b> (real report from the demo)</summary>
