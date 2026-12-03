@@ -173,6 +173,9 @@ You get the report shown at the top of this page.
   `dependencies` in `package.json`).
 - **Commit recordings** (`.shadow/`) if you want CI to use them, or let the
   GitHub Action record on the base branch for you.
+- **After an upgrade is merged,** record again so the new version becomes the
+  baseline, then drop the old recordings with `clean dayjs@1.11.10` (or
+  `clean dayjs` before recording, to start over).
 - **Custom sensitive fields:** `--redact-keys aadhaar,pan`.
 - **Recording a real server?** Read [Recording real traffic](docs/production.md)
   first: what to record, sample rates from measured costs, and preloading with
