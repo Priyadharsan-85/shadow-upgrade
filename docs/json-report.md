@@ -73,12 +73,10 @@ Shortened from a real run on the test fixtures:
 
 ## `totals`
 
-`recorded` is every call loaded. `compared` = `same` + `changed` + `minor` +
-`noise`: the calls that gave a stable answer on the baseline and were replayed
-on the new version.
-
 | Field | Calls that… |
 | --- | --- |
+| `recorded` | were loaded from the recordings |
+| `compared` | gave a stable answer on the baseline and were replayed on the new version: `same` + `changed` + `minor` + `noise` |
 | `same` | behave the same on both versions |
 | `changed` | behave differently |
 | `minor` | differ only in informational ways (a new property, a library object's internal state) |
