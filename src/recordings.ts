@@ -13,6 +13,8 @@ export interface RecordedVersion {
   replayable: number;
   /** Records in a newer recording format, not counted in `calls`. */
   newer: number;
+  /** When the most recent session started, in epoch milliseconds (see `RecordedSession.startedAt`). */
+  lastRecordedAt?: number;
 }
 
 export interface LoadedRecordings {
@@ -93,6 +95,17 @@ export function matchesSpec(entry: { pkg: string; version: string }, spec: { pkg
   return entry.pkg === spec.pkg && (spec.version === undefined || entry.version === spec.version);
 }
 
+/** `startedAt` from a session's metadata, else its records file's modification time. */
+function sessionStart(dir: string, session: string): number {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, `${session}.meta.json`), 'utf8')) as Partial<SessionMeta>;
+    if (typeof meta.startedAt === 'number' && Number.isFinite(meta.startedAt)) return meta.startedAt;
+  } catch {
+    // no metadata, or unreadable: use the file time
+  }
+  return fs.statSync(path.join(dir, `${session}.jsonl`)).mtimeMs;
+}
+
 /** Lists every recorded package version under a recordings root. */
 export function listRecorded(root: string): RecordedVersion[] {
   const base = path.join(root, RECORDINGS_DIR);
@@ -107,7 +120,10 @@ export function listRecorded(root: string): RecordedVersion[] {
     let calls = 0;
     let replayable = 0;
     let newer = 0;
+    let lastRecordedAt: number | undefined;
     for (const file of files) {
+      const startedAt = sessionStart(dir, file.slice(0, -'.jsonl'.length));
+      if (lastRecordedAt === undefined || startedAt > lastRecordedAt) lastRecordedAt = startedAt;
       const parsedFile = parseRecords(path.join(dir, file));
       for (const record of parsedFile.records) {
         calls++;
@@ -115,7 +131,7 @@ export function listRecorded(root: string): RecordedVersion[] {
       }
       for (const count of Object.values(parsedFile.newer)) newer += count;
     }
-    result.push({ ...parsed, dir, sessions: files.length, calls, replayable, newer });
+    result.push({ ...parsed, dir, sessions: files.length, calls, replayable, newer, ...(lastRecordedAt === undefined ? {} : { lastRecordedAt }) });
   }
   return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || compareVersions(a.version, b.version));
 }
@@ -140,17 +156,8 @@ export function listSessions(root: string): RecordedSession[] {
       const session = file.slice(0, -'.jsonl'.length);
       const records = path.join(entry.dir, file);
       const meta = path.join(entry.dir, `${session}.meta.json`);
-      let startedAt = fs.statSync(records).mtimeMs;
-      const files = [records];
-      if (fs.existsSync(meta)) {
-        files.push(meta);
-        try {
-          const parsed = JSON.parse(fs.readFileSync(meta, 'utf8')) as Partial<SessionMeta>;
-          if (typeof parsed.startedAt === 'number' && Number.isFinite(parsed.startedAt)) startedAt = parsed.startedAt;
-        } catch {
-          // unreadable metadata: keep the file time
-        }
-      }
+      const files = [records, ...(fs.existsSync(meta) ? [meta] : [])];
+      const startedAt = sessionStart(entry.dir, session);
       sessions.push({ pkg: entry.pkg, version: entry.version, session, files, startedAt, calls: parseRecords(records).records.length });
     }
   }
