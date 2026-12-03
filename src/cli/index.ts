@@ -2,6 +2,7 @@
 import { AnalyzeError } from '../analyze';
 import { shouldUseColor } from '../report';
 import { checkCommand } from './commands/check';
+import { doctorCommand } from './commands/doctor';
 import { recordCommand } from './commands/record';
 import { reviewCommand } from './commands/review';
 import { cleanCommand, statsCommand } from './commands/stats';
@@ -18,6 +19,7 @@ Commands:
   review --base <rev>   Check every upgraded dependency in a pull request (for CI)
   stats [<package>]     List what has been recorded
   clean [<package>]     Delete recordings (all, or of one package)
+  doctor                Check that this project and Node can record and replay
 
 Run "shadow-upgrade <command> --help" for the options of a command.
 
@@ -43,6 +45,8 @@ export async function main(argv: string[], ctx: CliContext): Promise<number> {
         return statsCommand(rest, ctx);
       case 'clean':
         return cleanCommand(rest, ctx);
+      case 'doctor':
+        return doctorCommand(rest, ctx);
       case 'version':
       case '--version':
       case '-v':
