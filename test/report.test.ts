@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { Report } from '../src/analyze';
-import { COMMENT_MARKER, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
+import { COMMENT_MARKER, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
+import { repoRoot } from './helpers';
 
 const report: Report = {
   pkg: 'easydate',
@@ -106,6 +109,15 @@ describe('json report', () => {
     assert.equal(parsed.verdict, 'breaking');
     assert.equal(parsed.calls, undefined);
     assert.equal(parsed.verdicts, undefined);
+  });
+
+  it('starts with the schema version and the tool that wrote it', () => {
+    const parsed = JSON.parse(renderJson(report));
+    assert.deepEqual(Object.keys(parsed).slice(0, 3), ['schemaVersion', 'tool', 'pkg']);
+    assert.equal(parsed.schemaVersion, REPORT_SCHEMA_VERSION);
+    assert.equal(parsed.schemaVersion, 1);
+    const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { version: string };
+    assert.deepEqual(parsed.tool, { name: 'shadow-upgrade', version: manifest.version });
   });
 });
 
