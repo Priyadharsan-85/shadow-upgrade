@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { main } from '../src/cli/index';
+import type { CliContext } from '../src/cli/context';
+import { RecordingStore, versionDir } from '../src/recorder/store';
+import { listRecorded } from '../src/recordings';
+import type { CallRecord } from '../src/types';
+import { removeDir, tempDir } from './helpers';
+
+const call = (pkg: string, version: string, id: number, replayable = true): CallRecord => ({
+  v: 1,
+  id,
+  session: 's',
+  pkg,
+  version,
+  target: { kind: 'export', module: pkg, path: ['f'] },
+  construct: false,
+  async: false,
+  args: [],
+  outcome: { kind: 'return', value: id },
+  replayable,
+  exact: true,
+  time: 0,
+});
+
+describe('stats and clean', () => {
+  let cwd: string;
+  let out: string;
+  let err: string;
+  const ctx = (): CliContext => ({
+    cwd,
+    env: {},
+    stdout: (text) => {
+      out += text;
+    },
+    stderr: (text) => {
+      err += text;
+    },
+    color: false,
+  });
+  const run = async (...argv: string[]) => {
+    out = '';
+    err = '';
+    const code = await main(argv, ctx());
+    return { code, out, err };
+  };
+
+  beforeEach(() => {
+    cwd = tempDir('stats');
+    const store = new RecordingStore(`${cwd}/.shadow`, 's');
+    store.add(call('dayjs', '1.11.0', 1));
+    store.add(call('dayjs', '1.11.0', 2, false));
+    store.add(call('dayjs', '1.10.0', 1));
+    store.add(call('@acme/dates', '2.0.0', 1));
+    store.flush();
+  });
+
+  afterEach(() => removeDir(cwd));
+
+  it('lists every recorded version', async () => {
+    const result = await run('stats');
+    assert.equal(result.code, 0);
+    assert.match(result.out, /^package\s+calls\s+replayable\s+sessions\n/);
+    assert.match(result.out, /@acme\/dates@2\.0\.0\s+1\s+100%\s+1/);
+    assert.match(result.out, /dayjs@1\.11\.0\s+2\s+50%\s+1/);
+  });
+
+  it('lists one package, or one version of it', async () => {
+    const all = await run('stats', 'dayjs');
+    assert.match(all.out, /dayjs@1\.10\.0/);
+    assert.match(all.out, /dayjs@1\.11\.0/);
+    assert.doesNotMatch(all.out, /acme/);
+    const one = await run('stats', 'dayjs@1.10.0');
+    assert.doesNotMatch(one.out, /1\.11\.0/);
+    assert.match((await run('stats', '@acme/dates')).out, /@acme\/dates@2\.0\.0/);
+  });
+
+  it('says when a package has no recordings', async () => {
+    const result = await run('stats', 'lodash');
+    assert.equal(result.code, 0);
+    assert.equal(result.out, 'No recordings of lodash in .shadow.\n');
+  });
+
+  it('prints JSON for scripts, an empty list when nothing matches', async () => {
+    const result = await run('stats', '--json');
+    assert.equal(result.code, 0);
+    assert.deepEqual(JSON.parse(result.out), [
+      { pkg: '@acme/dates', version: '2.0.0', calls: 1, replayable: 1, sessions: 1 },
+      { pkg: 'dayjs', version: '1.10.0', calls: 1, replayable: 1, sessions: 1 },
+      { pkg: 'dayjs', version: '1.11.0', calls: 2, replayable: 1, sessions: 1 },
+    ]);
+    assert.deepEqual(JSON.parse((await run('stats', 'lodash', '--json')).out), []);
+  });
+
+  it('refuses more than one package', async () => {
+    const result = await run('stats', 'dayjs', 'lodash');
+    assert.equal(result.code, 2);
+    assert.match(result.err, /at most one package/);
+  });
+
+  it('cleans one version of a package', async () => {
+    const result = await run('clean', 'dayjs@1.10.0');
+    assert.equal(result.code, 0);
+    assert.equal(result.out, 'Deleted dayjs@1.10.0 (1 call)\n');
+    assert.equal(fs.existsSync(versionDir(`${cwd}/.shadow`, 'dayjs', '1.10.0')), false);
+    assert.deepEqual(
+      listRecorded(`${cwd}/.shadow`).map((entry) => `${entry.pkg}@${entry.version}`),
+      ['@acme/dates@2.0.0', 'dayjs@1.11.0'],
+    );
+  });
+
+  it('cleans every version of a scoped or unscoped package', async () => {
+    assert.match((await run('clean', 'dayjs')).out, /Deleted dayjs@1\.10\.0 \(1 call\)\nDeleted dayjs@1\.11\.0 \(2 calls\)/);
+    assert.match((await run('clean', '@acme/dates')).out, /Deleted @acme\/dates@2\.0\.0/);
+    assert.deepEqual(listRecorded(`${cwd}/.shadow`), []);
+  });
+
+  it('cleans nothing when no recording matches', async () => {
+    const result = await run('clean', 'dayjs@9.9.9');
+    assert.equal(result.code, 0);
+    assert.equal(result.out, 'No recordings of dayjs@9.9.9 to clean.\n');
+    assert.equal(listRecorded(`${cwd}/.shadow`).length, 3);
+  });
+
+  it('cleans everything without a package', async () => {
+    const result = await run('clean');
+    assert.equal(result.code, 0);
+    assert.match(result.out, /^Deleted /);
+    assert.deepEqual(listRecorded(`${cwd}/.shadow`), []);
+  });
+});
