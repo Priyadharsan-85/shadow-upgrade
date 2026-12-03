@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { CHECK_FLAGS, CHECK_HELP } from '../src/cli/commands/check';
+import { DOCTOR_FLAGS, DOCTOR_HELP } from '../src/cli/commands/doctor';
 import { RECORD_FLAGS, RECORD_HELP } from '../src/cli/commands/record';
 import { REVIEW_FLAGS, REVIEW_HELP } from '../src/cli/commands/review';
 import { CLEAN_FLAGS, CLEAN_HELP, STATS_FLAGS, STATS_HELP } from '../src/cli/commands/stats';
@@ -15,6 +16,7 @@ const commands: Array<[string, object, string]> = [
   ['review', REVIEW_FLAGS, REVIEW_HELP],
   ['stats', STATS_FLAGS, STATS_HELP],
   ['clean', CLEAN_FLAGS, CLEAN_HELP],
+  ['doctor', DOCTOR_FLAGS, DOCTOR_HELP],
 ];
 
 describe('command help', () => {
