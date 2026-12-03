@@ -2,7 +2,7 @@ import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
-import { COMMENT_MARKER, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText } from '../../report';
+import { COMMENT_MARKER, fitMarkdown, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, type MarkdownOptions } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 import { toolVersion } from '../../version';
 
@@ -43,14 +43,26 @@ function where(change: DependencyChange, markdown = false): string {
   return folders.length === 0 ? '' : ` (in ${folders.map((folder) => (markdown ? inlineCode(folder) : folder)).join(', ')})`;
 }
 
-function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[]): string {
+/** One line per upgrade: the last resort when even the shortest full report is too long for a comment. */
+function summaryMarkdown(checked: Checked[], unrecorded: DependencyChange[]): string {
+  const lines = [COMMENT_MARKER, '## Shadow Upgrade', ''];
+  for (const item of checked) {
+    const subject = `\`${item.change.name}\` ${item.change.from} → ${item.change.to}`;
+    if (!item.report) lines.push(`- ${subject}: ⚠️ could not be checked`);
+    else lines.push(`- ${subject}: **${item.report.verdict}**, ${item.report.groups.length} change group${item.report.groups.length === 1 ? '' : 's'}`);
+  }
+  if (unrecorded.length > 0) lines.push('', `${unrecorded.length} more upgraded dependenc${unrecorded.length === 1 ? 'y has' : 'ies have'} no recordings.`);
+  return `${lines.join('\n')}\n`;
+}
+
+function combineMarkdown(checked: Checked[], unrecorded: DependencyChange[], options: MarkdownOptions = {}): string {
   const lines = [COMMENT_MARKER, '## Shadow Upgrade', ''];
   if (checked.length === 0) {
     lines.push('No upgraded dependency has recordings, so nothing was replayed.', '');
   }
   for (const item of checked) {
     if (item.report) {
-      lines.push(renderMarkdown(item.report).replace(`${COMMENT_MARKER}\n`, '').trimEnd(), '', '---', '');
+      lines.push(renderMarkdown(item.report, options).replace(`${COMMENT_MARKER}\n`, '').trimEnd(), '', '---', '');
     } else {
       lines.push(`### \`${item.change.name}\` ${item.change.from} → ${item.change.to}`, '', `⚠️ Could not check this upgrade: ${item.error}`, '', '---', '');
     }
@@ -134,8 +146,13 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
 
   const reports = checked.flatMap((item) => (item.report ? [item.report] : []));
   let rendered: string;
-  if (format === 'markdown') rendered = combineMarkdown(checked, unrecorded);
-  else if (format === 'json') rendered = renderReviewJson(changes, unrecorded, checked);
+  if (format === 'markdown') {
+    rendered = fitMarkdown(
+      (options) => combineMarkdown(checked, unrecorded, options),
+      'For the full report, run `shadow-upgrade review` locally, or read the `json-report` output of the GitHub Action.',
+      () => summaryMarkdown(checked, unrecorded),
+    );
+  } else if (format === 'json') rendered = renderReviewJson(changes, unrecorded, checked);
   else rendered = reports.map((report) => renderText(report, { color: ctx.color })).join('\n') || 'No upgraded dependency has recordings.\n';
 
   if (values.output) {
