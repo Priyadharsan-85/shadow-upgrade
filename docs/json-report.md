@@ -145,6 +145,23 @@ format, which is how the GitHub Action provides its `json-report` output:
 | `unrecorded` | The upgrades that have no recordings, same fields |
 | `results` | One entry per upgrade that has recordings: a report with the fields above, or the upgrade's fields and `error` when the check itself failed |
 
+## `stats --json`
+
+`shadow-upgrade stats --json` (optionally with a package) prints an array with
+one entry per recorded version, in package and then semver order:
+
+| Field | Meaning |
+| --- | --- |
+| `pkg` | Package name |
+| `version` | Recorded version |
+| `calls` | Calls recorded |
+| `replayable` | Calls that can be replayed |
+| `sessions` | Recorded processes |
+| `lastRecordedAt` | ISO 8601 start time of the most recent session |
+| `newer` | Present when some records use a newer recording format, which are not counted |
+
+The same stability rules apply.
+
 ## Stability
 
 The report follows [semantic versioning](https://semver.org) together with the
