@@ -22,6 +22,11 @@
   that could not be read: `check` says which format they use and that
   shadow-upgrade needs upgrading to read them, and stops with that message
   when no record can be read.
+- The JSON report starts with `schemaVersion` (1) and the shadow-upgrade
+  version that wrote it, in `check` and `review`. Every field is documented in
+  [docs/json-report.md](docs/json-report.md), and the recording format and the
+  report now say what stays stable under semver: fields can be added, and
+  removing or changing one needs a new major version (#80).
 
 ## 0.10.2 (2026-12-01)
 
