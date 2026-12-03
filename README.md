@@ -163,6 +163,8 @@ You get the report shown at the top of this page.
 <a id="recording"></a>
 ### Recording tips
 
+- **Check the setup first** with `npx shadow-upgrade doctor`: Node version,
+  package.json and lockfile, the recordings folder and git, in one list.
 - **Record more than your tests.** Run the recorder against a staging server or a
   replay of real traffic for a few minutes. Real usage is where tests are
   thinnest.
@@ -361,6 +363,7 @@ easydate(1796083200000).add(2).format()
 | `review --base <revision>` | Checks every upgraded dependency between two revisions (CI) |
 | `stats [<package>]` | Lists recorded packages, call counts and when each was last recorded (`--json` for scripts) |
 | `clean [<package>[@<version>]]` | Deletes all recordings, those of one package or version, older sessions (`--older-than <days>`) or all but the newest version (`--keep-latest`) |
+| `doctor` | Checks that this project and Node can record and replay: Node version, package.json and lockfile, recordings folder, git |
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
