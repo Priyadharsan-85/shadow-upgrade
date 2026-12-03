@@ -16,6 +16,7 @@ describe('doctor', () => {
     dir: path.join(project, '.shadow'),
     moduleHooks: true,
     git: true,
+    today: new Date('2026-12-03T12:00:00Z'),
     ...overrides,
   });
 
@@ -53,6 +54,17 @@ describe('doctor', () => {
     assert.ok(node20.includes('warn: import is not recorded on this Node, only require(); use Node 22.15+ or 23.5+ to record ES module imports'));
     assert.ok(node20.includes('warn: replay runs without the sandbox on this Node; use Node 22.13+ or 23.5+ where checks run (CI)'));
     assert.deepEqual(doctorChecks(env({ node: '18.20.0' }))[0], { status: 'fail', message: 'Node 18.20.0: shadow-upgrade needs Node 20 or newer.' });
+  });
+
+  it('warns when the Node version no longer gets security fixes', () => {
+    const eol = (node: string, today: string) => doctorChecks(env({ node, today: new Date(today) })).filter((check) => /end of life/.test(check.message));
+    assert.deepEqual(eol('20.18.0', '2026-12-03T00:00:00Z'), [
+      { status: 'warn', message: 'Node 20 reached end of life on 2026-04-30 and gets no security fixes: use a supported long-term release (Node 22, 24, 26)' },
+    ]);
+    assert.deepEqual(eol('20.18.0', '2026-01-15T00:00:00Z'), [], 'still supported before its end of life');
+    assert.equal(eol('25.2.0', '2026-12-03T00:00:00Z').length, 1, 'odd releases end sooner');
+    assert.deepEqual(eol('24.11.0', '2026-12-03T00:00:00Z'), []);
+    assert.deepEqual(eol('30.0.0', '2026-12-03T00:00:00Z'), [], 'a release missing from the table is not guessed about');
   });
 
   it('fails when the recordings folder cannot be written', () => {
