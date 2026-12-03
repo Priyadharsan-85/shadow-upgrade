@@ -184,3 +184,22 @@ recorded and replayed values are comparable.
 
 Sampling is decided at the first call of a chain, so every recorded call on a
 returned object has its parent in the same file.
+
+## Stability
+
+The recording format follows [semantic versioning](https://semver.org)
+together with the package, so recordings committed today keep working:
+
+- **Every 1.x release reads v1 recordings.** The name, type and meaning of each
+  field and value tag on this page do not change while `v` is `1`.
+- **New optional fields and value tags can appear in a minor release.** An
+  older shadow-upgrade that meets a value it does not know treats the call as
+  unstable or not replayed; it never reports a change because of it (the same
+  rule that made `read` safe to add in 0.3.0).
+- **A change that older versions would misread raises `v`** and is released as
+  a new major version. A shadow-upgrade that finds records with a higher `v`
+  ignores them and says to upgrade, instead of guessing.
+- Text meant for people (`reason`) can be reworded in any release.
+
+The [JSON report](json-report.md#stability) follows the same rules with its
+own `schemaVersion`.
