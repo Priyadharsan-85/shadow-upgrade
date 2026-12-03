@@ -43,11 +43,12 @@ the built-in `node:test` runner. Run one file with
 
 1. Bump `version` in `package.json` and `package-lock.json` (`npm version
    <x.y.z> --no-git-tag-version`), and give the `Unreleased` section in
-   `CHANGELOG.md` that version and the date. Merge this to `main`.
+   `CHANGELOG.md` that version and the date (`npm run check:changelog`
+   confirms it is ready). Merge this to `main`.
 2. Create a GitHub release with the tag `v<x.y.z>` on `main`, using the
    changelog section as the notes.
 3. The [Release workflow](.github/workflows/release.yml) checks that the tag
-   matches `package.json`, checks the packed tarball (`npm run check:package`,
+   matches `package.json` and that `CHANGELOG.md` has a dated section for it, checks the packed tarball (`npm run check:package`,
    which you can also run locally after `npm run build`), runs the tests,
    publishes to npm with provenance,
    and moves the `v<major>` tag that Action users follow. Mark the release as a
