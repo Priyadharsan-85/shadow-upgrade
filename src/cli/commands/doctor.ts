@@ -18,11 +18,12 @@ stop shadow-upgrade from working.
 
 Options:
       --dir <folder>   Recordings folder (default: .shadow)
+      --json           Print the checks as JSON, for scripts (same exit code)
   -h, --help           Show this help
 `;
 
 /** The flags `doctorCommand` accepts; every one is described in its help. */
-export const DOCTOR_FLAGS = { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } } as const;
+export const DOCTOR_FLAGS = { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 
 export interface DoctorCheck {
   status: 'ok' | 'warn' | 'fail';
@@ -185,8 +186,12 @@ export function doctorCommand(argv: string[], ctx: CliContext): number {
     moduleHooks: typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function',
     git: insideGitWorkTree(ctx.cwd),
   });
-  ctx.stdout(`${checks.map((check) => `${MARK[check.status]} ${check.message}`).join('\n')}\n`);
   const failed = checks.filter((check) => check.status === 'fail').length;
+  if (values.json) {
+    ctx.stdout(`${JSON.stringify({ ready: failed === 0, checks }, null, 2)}\n`);
+    return failed > 0 ? 1 : 0;
+  }
+  ctx.stdout(`${checks.map((check) => `${MARK[check.status]} ${check.message}`).join('\n')}\n`);
   const warned = checks.filter((check) => check.status === 'warn').length;
   ctx.stdout(failed > 0 ? `\n${failed} problem${failed === 1 ? '' : 's'} to fix before shadow-upgrade can work here.\n` : warned > 0 ? `\nReady, with ${warned} warning${warned === 1 ? '' : 's'}.\n` : '\nReady.\n');
   return failed > 0 ? 1 : 0;
