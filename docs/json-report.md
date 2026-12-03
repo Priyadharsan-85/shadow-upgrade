@@ -162,6 +162,20 @@ one entry per recorded version, in package and then semver order:
 
 The same stability rules apply.
 
+## `doctor --json`
+
+`shadow-upgrade doctor --json` prints the same checks as the text output, with
+the same exit code (1 when a check failed):
+
+| Field | Meaning |
+| --- | --- |
+| `ready` | `false` when any check failed |
+| `checks[].status` | `ok`, `warn` or `fail` |
+| `checks[].message` | What was checked, or what to fix |
+
+The messages are for people and may be reworded; scripts should rely on
+`ready` and `status`. The same stability rules apply to the field names.
+
 ## Stability
 
 The report follows [semantic versioning](https://semver.org) together with the
