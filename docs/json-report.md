@@ -7,6 +7,8 @@ What may change between releases is described under [Stability](#stability).
 ```bash
 npx shadow-upgrade check easydate --to 3.0.0 --format json --output report.json
 npx shadow-upgrade check easydate --to 3.0.0 --format json --calls --output calls.json
+# a Markdown report for people and a JSON one for scripts, from one replay
+npx shadow-upgrade check easydate --to 3.0.0 --format markdown --output report.md --json-output report.json
 ```
 
 ## Example
