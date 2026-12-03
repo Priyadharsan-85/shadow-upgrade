@@ -3,7 +3,7 @@ import path from 'node:path';
 import { captureCallsite } from '../callsite';
 import { handleClass, isHandle, isNativePromise } from '../handles';
 import { CALLBACK_ARG_LIMITS, encode, encodeAll, encodeRead, type EncodeOptions, type Redactor } from '../serialize';
-import type { CallbackInvocation, CallbackLog, CallRecord, Encoded, Outcome, Target } from '../types';
+import { RECORDING_FORMAT, type CallbackInvocation, type CallbackLog, type CallRecord, type Encoded, type Outcome, type Target } from '../types';
 
 export interface RecorderOptions {
   pkg: string;
@@ -277,7 +277,7 @@ export class Recorder {
       },
     });
     const record: CallRecord = {
-      v: 1,
+      v: RECORDING_FORMAT,
       id,
       session: this.options.session,
       pkg: this.options.pkg,
@@ -343,7 +343,7 @@ export class Recorder {
     if (value === undefined || IGNORED_READS.has(keyPath[keyPath.length - 1] ?? '')) return;
     if (this.sample < 1 && this.random() >= this.sample) return;
     const record: CallRecord = {
-      v: 1,
+      v: RECORDING_FORMAT,
       id: this.nextId++,
       session: this.options.session,
       pkg: this.options.pkg,
@@ -373,7 +373,7 @@ export class Recorder {
     if (this.depth > 0 || this.stored >= this.maxCalls) return value;
     if (value === undefined || IGNORED_READS.has(prop)) return value;
     const record: CallRecord = {
-      v: 1,
+      v: RECORDING_FORMAT,
       id: this.nextId++,
       session: this.options.session,
       pkg: this.options.pkg,

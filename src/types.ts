@@ -1,3 +1,6 @@
+/** The recording format version this build reads and writes (`v` in every record). */
+export const RECORDING_FORMAT = 1;
+
 /**
  * A JSON-safe representation of any JavaScript value.
  *
@@ -80,8 +83,8 @@ export type Target =
   | { kind: 'result'; parent: number; path: string[] };
 
 export interface CallRecord {
-  /** Schema version. */
-  v: 1;
+  /** Recording format version. */
+  v: typeof RECORDING_FORMAT;
   /** Call id, unique and increasing within a session. */
   id: number;
   /** Recording session (one per recorded process). */
@@ -125,7 +128,7 @@ export interface CallRecord {
 
 /** Written once per recording session next to its records. */
 export interface SessionMeta {
-  v: 1;
+  v: typeof RECORDING_FORMAT;
   session: string;
   pkg: string;
   version: string;

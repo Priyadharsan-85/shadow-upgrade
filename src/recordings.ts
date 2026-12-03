@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RECORDINGS_DIR } from './recorder/store';
-import type { CallRecord, SessionMeta } from './types';
+import { RECORDING_FORMAT, type CallRecord, type SessionMeta } from './types';
 
 export interface RecordedVersion {
   pkg: string;
@@ -28,8 +28,7 @@ export interface LoadedRecordings {
   newer: Record<number, number>;
 }
 
-/** The recording format version this build reads and writes. */
-export const RECORDING_FORMAT = 1;
+export { RECORDING_FORMAT };
 
 function readLines(file: string): string[] {
   return fs
