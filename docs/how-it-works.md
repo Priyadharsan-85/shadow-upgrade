@@ -170,6 +170,12 @@ the shape of the difference, then sorted by severity and number of calls.
 
 The same report renders as colored text, Markdown for pull request comments
 (with a hidden marker so CI can update its own comment), or JSON.
+`--json-output` writes the JSON next to another format from the same replay.
+
+The JSON starts with `schemaVersion` and the tool version, and
+[`json-report-docs.test.ts`](../test/json-report-docs.test.ts) fails when the
+report gains a field that [json-report.md](json-report.md) does not describe,
+so the documented shape and the real one cannot drift apart.
 
 ### The package's own changelog
 
