@@ -1,5 +1,6 @@
 import type { ChangeGroup, Report, Verdict } from '../analyze';
 import type { Severity } from '../diff/diff';
+import { toolVersion } from '../version';
 
 /** Hidden marker so CI can find and update its previous comment. */
 export const COMMENT_MARKER = '<!-- shadow-upgrade-report -->';
@@ -141,7 +142,7 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
     lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
   }
   lines.push(
-    `<sub>Replayed ${plural(t.recorded, 'recorded call')} (recorded on ${report.recordedVersion}) in ${(report.durationMs / 1000).toFixed(1)}s · Unstable calls give different results on every run and are not counted as changes · [shadow-upgrade](${PROJECT_URL})</sub>`,
+    `<sub>Replayed ${plural(t.recorded, 'recorded call')} (recorded on ${report.recordedVersion}) in ${(report.durationMs / 1000).toFixed(1)}s · Unstable calls give different results on every run and are not counted as changes · [shadow-upgrade](${PROJECT_URL}) ${toolVersion()}</sub>`,
   );
   return `${lines.join('\n')}\n`;
 }
