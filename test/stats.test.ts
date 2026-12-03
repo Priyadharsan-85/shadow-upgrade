@@ -132,6 +132,30 @@ describe('stats and clean', () => {
     assert.equal(listRecorded(`${cwd}/.shadow`).length, 3);
   });
 
+  it('keeps the newest version of each package with --keep-latest', async () => {
+    const result = await run('clean', '--keep-latest');
+    assert.equal(result.code, 0);
+    assert.equal(result.out, 'Deleted dayjs@1.10.0 (1 call)\n');
+    assert.deepEqual(
+      listRecorded(`${cwd}/.shadow`).map((entry) => `${entry.pkg}@${entry.version}`),
+      ['@acme/dates@2.0.0', 'dayjs@1.11.0'],
+    );
+    assert.equal((await run('clean', '--keep-latest')).out, 'Nothing to clean.\n');
+  });
+
+  it('keeps the newest version of one package', async () => {
+    const result = await run('clean', 'dayjs', '--keep-latest');
+    assert.equal(result.out, 'Deleted dayjs@1.10.0 (1 call)\n');
+    assert.equal((await run('clean', '@acme/dates', '--keep-latest')).out, 'No recordings of @acme/dates to clean.\n');
+  });
+
+  it('lists what would be deleted with --dry-run, and deletes nothing', async () => {
+    assert.equal((await run('clean', 'dayjs', '--dry-run')).out, 'Would delete dayjs@1.10.0 (1 call)\nWould delete dayjs@1.11.0 (2 calls)\n');
+    assert.equal((await run('clean', '--keep-latest', '--dry-run')).out, 'Would delete dayjs@1.10.0 (1 call)\n');
+    assert.match((await run('clean', '--dry-run')).out, /^Would delete .*recordings\n$/);
+    assert.equal(listRecorded(`${cwd}/.shadow`).length, 3);
+  });
+
   it('cleans everything without a package', async () => {
     const result = await run('clean');
     assert.equal(result.code, 0);
