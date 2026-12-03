@@ -32,25 +32,28 @@ Examples:
   shadow-upgrade check easydate --to-dir ../easydate --format markdown --output report.md
 `;
 
+/** The flags `checkCommand` accepts; every one is described in its help. */
+export const CHECK_FLAGS = {
+  to: { type: 'string' },
+  'to-dir': { type: 'string' },
+  from: { type: 'string' },
+  'from-dir': { type: 'string' },
+  recorded: { type: 'string' },
+  dir: { type: 'string' },
+  format: { type: 'string' },
+  output: { type: 'string' },
+  'json-output': { type: 'string' },
+  calls: { type: 'boolean' },
+  'fail-on': { type: 'string' },
+  timeout: { type: 'string' },
+  'cache-dir': { type: 'string' },
+  'no-sandbox': { type: 'boolean' },
+  ...EXPLAIN_FLAGS,
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
 export async function checkCommand(argv: string[], ctx: CliContext): Promise<number> {
-  const { values, positionals } = parseFlags(argv, {
-    to: { type: 'string' },
-    'to-dir': { type: 'string' },
-    from: { type: 'string' },
-    'from-dir': { type: 'string' },
-    recorded: { type: 'string' },
-    dir: { type: 'string' },
-    format: { type: 'string' },
-    output: { type: 'string' },
-    'json-output': { type: 'string' },
-    calls: { type: 'boolean' },
-    'fail-on': { type: 'string' },
-    timeout: { type: 'string' },
-    'cache-dir': { type: 'string' },
-    'no-sandbox': { type: 'boolean' },
-    ...EXPLAIN_FLAGS,
-    help: { type: 'boolean', short: 'h' },
-  });
+  const { values, positionals } = parseFlags(argv, CHECK_FLAGS);
   if (values.help) {
     ctx.stdout(CHECK_HELP);
     return 0;
