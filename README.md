@@ -264,6 +264,11 @@ jobs:
 | `comment` | `true` | Post or update one pull request comment with the report. |
 | `github-token` | `github.token` | Token used to comment. |
 
+Besides the comment and the job summary, each change is annotated at the lines
+of your code that make the call (`src/invoice.js` line 5): an error for a
+breaking change, a warning for the others, at most ten per run. They appear in
+the run's summary with a link to the line.
+
 Outputs: `report` (path of the Markdown report), `json-report` (path of the
 [JSON report](docs/json-report.md)) and `exit-code` (`0` ok, `1` fail-on
 reached, `2` error). For example, to label pull requests with a breaking change:
