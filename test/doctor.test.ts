@@ -99,6 +99,24 @@ describe('doctor', () => {
     }
   });
 
+  it('prints the checks as JSON for scripts, with the same exit code', () => {
+    const run = (argv: string[]) => {
+      const out: string[] = [];
+      const ctx: CliContext = { cwd: project, env: {}, color: false, stdout: (t) => out.push(t), stderr: () => undefined };
+      return { code: doctorCommand(argv, ctx), json: JSON.parse(out.join('')) as { ready: boolean; checks: DoctorCheck[] } };
+    };
+    const ready = run(['--json']);
+    assert.equal(ready.code, 0);
+    assert.equal(ready.json.ready, true);
+    assert.deepEqual(Object.keys(ready.json), ['ready', 'checks'], 'only the documented fields');
+    assert.ok(ready.json.checks.every((check) => ['ok', 'warn', 'fail'].includes(check.status) && typeof check.message === 'string'));
+    fs.writeFileSync(path.join(project, 'blocked'), '');
+    const blocked = run(['--json', '--dir', 'blocked/inside']);
+    assert.equal(blocked.code, 1);
+    assert.equal(blocked.json.ready, false);
+    assert.ok(blocked.json.checks.some((check) => check.status === 'fail'));
+  });
+
   it('prints each check with a mark and exits with 1 only when something fails', () => {
     const run = (argv: string[]) => {
       const out: string[] = [];
