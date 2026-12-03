@@ -138,10 +138,15 @@ describe('review', () => {
   it('writes JSON with the upgrades, the unrecorded ones and each result', async () => {
     const result = await run(['--format', 'json'], { dayjs: 'review', ms: new Error('install failed') });
     const json = JSON.parse(result.stdout) as {
+      schemaVersion: number;
+      tool: { name: string };
       changes: { name: string }[];
       unrecorded: { name: string }[];
       results: { pkg?: string; verdict?: string; name?: string; error?: string }[];
     };
+    assert.deepEqual(Object.keys(json).slice(0, 2), ['schemaVersion', 'tool']);
+    assert.equal(json.schemaVersion, 1);
+    assert.equal(json.tool.name, 'shadow-upgrade');
     assert.deepEqual(json.changes.map((change) => change.name), ['dayjs', 'lodash', 'ms']);
     assert.deepEqual(json.unrecorded.map((change) => change.name), ['lodash']);
     assert.equal(json.results[0]?.pkg, 'dayjs');
