@@ -35,13 +35,20 @@ other tools.
 
 | Field | Meaning |
 | --- | --- |
+| `v` | Recording format version: `1` |
 | `id` | Increases in call order within a session |
+| `session` | The recording session (one per recorded process); matches the file name |
+| `pkg` | Package name, e.g. `dayjs` or `@scope/name` |
+| `version` | Installed version of the package when the call was recorded |
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
+| `construct` | `true` when the function was called with `new` |
+| `async` | `true` when the call returned a promise the recorder waited for; `outcome` is how it settled |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
 | `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested more than three levels inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
+| `time` | When the call was made, in epoch milliseconds |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
 | `callbacks` | Present when an argument is a callback (see below) |
 
