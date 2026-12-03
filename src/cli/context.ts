@@ -13,6 +13,8 @@ export interface CliContext {
   stderr: (text: string) => void;
   /** Whether stdout supports colors. */
   color: boolean;
+  /** The current time in epoch milliseconds; tests set it. Defaults to `Date.now()`. */
+  now?: number;
 }
 
 /** Wrong flags or arguments: print the message and exit with code 2. */
