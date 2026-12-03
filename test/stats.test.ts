@@ -28,8 +28,10 @@ describe('stats and clean', () => {
   let cwd: string;
   let out: string;
   let err: string;
+  let now: number | undefined;
   const ctx = (): CliContext => ({
     cwd,
+    ...(now === undefined ? {} : { now }),
     env: {},
     stdout: (text) => {
       out += text;
@@ -47,6 +49,7 @@ describe('stats and clean', () => {
   };
 
   beforeEach(() => {
+    now = undefined;
     cwd = tempDir('stats');
     const store = new RecordingStore(`${cwd}/.shadow`, 's');
     store.add(call('dayjs', '1.11.0', 1));
@@ -154,6 +157,35 @@ describe('stats and clean', () => {
     assert.equal((await run('clean', '--keep-latest', '--dry-run')).out, 'Would delete dayjs@1.10.0 (1 call)\n');
     assert.match((await run('clean', '--dry-run')).out, /^Would delete .*recordings\n$/);
     assert.equal(listRecorded(`${cwd}/.shadow`).length, 3);
+  });
+
+  it('deletes only sessions older than --older-than days', async () => {
+    const DAY = 86_400_000;
+    now = Date.UTC(2026, 11, 3);
+    const recent = new RecordingStore(`${cwd}/.shadow`, 'recent');
+    recent.writeMeta({ v: 1, session: 'recent', pkg: 'dayjs', version: '1.11.0', node: 'v24', platform: 'linux', timeZone: 'UTC', locale: 'en', startedAt: now - 2 * DAY });
+    recent.add({ ...call('dayjs', '1.11.0', 1), session: 'recent' });
+    recent.flush();
+    // The sessions made in beforeEach have no metadata: their file time decides.
+    const old = new Date(now - 40 * DAY);
+    for (const [pkg, version] of [['dayjs', '1.11.0'], ['dayjs', '1.10.0'], ['@acme/dates', '2.0.0']] as const) fs.utimesSync(`${versionDir(`${cwd}/.shadow`, pkg, version)}/s.jsonl`, old, old);
+
+    assert.equal((await run('clean', '--older-than', '30', 'dayjs', '--dry-run')).out, 'Would delete dayjs@1.10.0 session s (1 call, 2026-10-24)\nWould delete dayjs@1.11.0 session s (2 calls, 2026-10-24)\n');
+    const result = await run('clean', '--older-than', '30');
+    assert.equal(result.code, 0);
+    assert.equal(result.out.split('\n').filter(Boolean).length, 3);
+    assert.deepEqual(
+      listRecorded(`${cwd}/.shadow`).map((entry) => `${entry.pkg}@${entry.version}:${entry.calls}`),
+      ['dayjs@1.11.0:1'],
+      'the recent session stays, and emptied version folders are gone',
+    );
+    assert.equal((await run('clean', '--older-than', '1')).out, 'Deleted dayjs@1.11.0 session recent (1 call, 2026-12-01)\n');
+    assert.equal((await run('clean', '--older-than', '1')).out, 'No sessions older than 1 day to clean.\n');
+  });
+
+  it('refuses a bad --older-than, or one combined with --keep-latest', async () => {
+    assert.match((await run('clean', '--older-than', 'soon')).err, /--older-than must be a number of days \(got "soon"\)/);
+    assert.match((await run('clean', '--older-than', '3', '--keep-latest')).err, /not both/);
   });
 
   it('cleans everything without a package', async () => {
