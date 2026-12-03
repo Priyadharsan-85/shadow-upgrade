@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import type { Report, Verdict } from '../analyze';
+import { workflowCommand } from './annotations';
 import { localModelUrl, NotLocalError, type ExplainOptions } from '../explain';
 import type { Source } from '../replay/install';
 
@@ -66,7 +67,7 @@ export function unknownReason(report: Report): string {
  */
 export function unverifiedWarning(subject: string, reason: string, env: NodeJS.ProcessEnv): string {
   const message = `${subject} was not verified: ${reason}. Use --fail-on changed to fail in this case.`;
-  return env.GITHUB_ACTIONS === 'true' ? `::warning title=Shadow Upgrade::${message}\n` : `shadow-upgrade: warning: ${message}\n`;
+  return env.GITHUB_ACTIONS === 'true' ? workflowCommand({ level: 'warning', title: 'Shadow Upgrade', message }) : `shadow-upgrade: warning: ${message}\n`;
 }
 
 /** Builds a Source from `--x <npm spec>` / `--x-dir <folder>` flags. */
