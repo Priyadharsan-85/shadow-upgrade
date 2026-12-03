@@ -45,7 +45,8 @@ other tools.
 | `construct` | `true` when the function was called with `new` |
 | `async` | `true` when the call returned a promise the recorder waited for; `outcome` is how it settled |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested more than three levels inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested more than three levels inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for) |
+| `reason` | Present when `replayable` is `false`: why, for people |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
 | `time` | When the call was made, in epoch milliseconds |
@@ -166,10 +167,19 @@ else is an object with a `$t` tag:
 }
 ```
 
+| Field | Meaning |
+| --- | --- |
+| `v` | Recording format version: `1` |
+| `session` | The session the records next to it belong to |
+| `pkg`, `version` | The package and version recorded |
+| `node`, `platform` | `process.version` and `process.platform` of the recorded process |
+| `timeZone`, `locale` | The time zone and locale of the recorded process |
+| `startedAt` | When the session started, in epoch milliseconds |
+| `redaction` | Optional: `enabled`, and the `extraKeys` redacted besides the built-in ones |
+| `sample` | Optional: the share of top-level calls recorded, when recorded with `--sample` |
+
 Replay uses `timeZone` as `TZ` and applies the same redaction to results, so
 recorded and replayed values are comparable.
 
-`sample` (optional) is present when the session was recorded with
-`--sample`: the share of top-level calls that was recorded. Sampling is
-decided at the first call of a chain, so every recorded call on a returned
-object has its parent in the same file.
+Sampling is decided at the first call of a chain, so every recorded call on a
+returned object has its parent in the same file.
