@@ -4,6 +4,9 @@
 
 - `doctor` warns when the running Node version is past its end of life (Node
   20 since 2026-04-30) and names the long-term releases still supported. (#93)
+- `doctor` warns when a package's recordings are of a different version than
+  the one installed, which would make checks start from a version the project
+  no longer runs. (#95)
 
 ## 0.11.0 (2026-12-03)
 
