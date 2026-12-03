@@ -7,7 +7,9 @@ that matter. This page is about doing that safely.
 ## Before you start
 
 - **Node 20 or newer** for recording; `import` is recorded on Node 22.15+ /
-  23.5+. Replay (in CI) is sandboxed on Node 22.13+ / 23.5+.
+  23.5+. Replay (in CI) is sandboxed on Node 22.13+ / 23.5+. Node 20 reached
+  end of life on 2026-04-30; on a server, prefer a release that still gets
+  security fixes. `shadow-upgrade doctor` tells you where yours stands.
 - **Record libraries that compute things**: dates, formatting, parsing,
   validation, math, URLs, serialization. Do not list packages that send email,
   charge cards or write to your database: replay would call them again. See
