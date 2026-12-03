@@ -363,7 +363,7 @@ easydate(1796083200000).add(2).format()
 | `review --base <revision>` | Checks every upgraded dependency between two revisions (CI) |
 | `stats [<package>]` | Lists recorded packages, call counts and when each was last recorded (`--json` for scripts) |
 | `clean [<package>[@<version>]]` | Deletes all recordings, those of one package or version, older sessions (`--older-than <days>`) or all but the newest version (`--keep-latest`) |
-| `doctor` | Checks that this project and Node can record and replay: Node version, package.json and lockfile, recordings folder, git |
+| `doctor` | Checks that this project and Node can record and replay: Node version, package.json and lockfile, recordings folder, git (`--json` for scripts) |
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
