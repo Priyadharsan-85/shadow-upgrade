@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { AnalyzeOptions, Report, Verdict } from '../src/analyze';
 import { reviewCommand } from '../src/cli/commands/review';
+import { COMMENT_LIMIT } from '../src/report';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -174,6 +175,25 @@ describe('review', () => {
 
   it('refuses a remote model for --explain before checking anything', async () => {
     await assert.rejects(run(['--explain', '--explain-url', 'https://models.example.com'], { dayjs: 'review', ms: 'review' }), /must run on this machine/);
+  });
+
+  it('keeps the full report in the job summary when the comment has to be shortened', async () => {
+    const out: string[] = [];
+    const ctx: CliContext = { cwd: repo, env: {}, color: false, stdout: (t) => out.push(t), stderr: () => undefined };
+    // A report with 1,000 minor differences: too long for a comment, fine for a job summary.
+    const analyze = async (options: AnalyzeOptions): Promise<Report> => ({
+      ...reportFor(options, 'review'),
+      groups: Array.from({ length: 1000 }, (_, i) => ({ label: `${options.pkg}.field${i}`, severity: 'info' as const, summary: `\`$.field${i}\` is new (${'y'.repeat(80)}).`, calls: 1, callsites: [], examples: [], diffs: [] })),
+    });
+    const code = await reviewCommand(['--base', 'base', '--head', 'head', '--summary-output', 'summary.md'], ctx, { analyze });
+    assert.equal(code, 0);
+    const comment = out.join('');
+    const summary = fs.readFileSync(path.join(repo, 'summary.md'), 'utf8');
+    assert.ok(comment.length <= COMMENT_LIMIT, String(comment.length));
+    assert.match(comment, /✂️ Shortened to fit a pull request comment\. The full report is in the job summary of this workflow run\./);
+    assert.ok(summary.length > COMMENT_LIMIT, 'the job summary is not shortened to the comment limit');
+    assert.doesNotMatch(summary, /Shortened/);
+    assert.match(summary, /dayjs\.field999/);
   });
 
   it('says so when no upgraded dependency has recordings', async () => {
