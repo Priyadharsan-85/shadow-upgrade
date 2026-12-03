@@ -79,6 +79,20 @@ repository, or into the artifact your CI restores, and run `check` or the
 GitHub Action as usual. Recordings from several servers can be merged by copying
 their files into the same folder; each session has its own file.
 
+## Keep the folder small
+
+A server that records for weeks keeps adding one file per process. Delete old
+sessions on a schedule, and keep only the version you are about to upgrade from:
+
+```bash
+npx shadow-upgrade clean --older-than 14 --dry-run   # see what would go
+npx shadow-upgrade clean --older-than 14 --dir /var/lib/shadow
+npx shadow-upgrade clean --keep-latest --dir /var/lib/shadow
+```
+
+`--older-than` reads each session's start time from its metadata, and removes
+version folders it leaves empty.
+
 ## Stop recording
 
 Remove `NODE_OPTIONS` (or the `record` wrapper) and restart. Nothing else stays
