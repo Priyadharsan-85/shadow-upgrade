@@ -16,22 +16,33 @@ Options:
   -h, --help           Show this help
 `;
 
-export const CLEAN_HELP = `Usage: shadow-upgrade clean [<package>[@<version>]] [--dir <folder>]
+export const CLEAN_HELP = `Usage: shadow-upgrade clean [<package>[@<version>]] [options]
 
 Deletes recordings in the folder (default: .shadow): all of them, every
 version of one package, or one version.
+
+Options:
+      --dir <folder>   Recordings folder (default: .shadow)
+      --keep-latest    Keep the newest recorded version of each package
+      --dry-run        List what would be deleted, and delete nothing
+  -h, --help           Show this help
 
 Examples:
   shadow-upgrade clean
   shadow-upgrade clean dayjs
   shadow-upgrade clean @scope/name@1.0.0
+  shadow-upgrade clean --keep-latest --dry-run
 `;
-
 /** The flags `statsCommand` accepts; every one is described in its help. */
 export const STATS_FLAGS = { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 
 /** The flags `cleanCommand` accepts; every one is described in its help. */
-export const CLEAN_FLAGS = { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } } as const;
+export const CLEAN_FLAGS = {
+  dir: { type: 'string' },
+  'keep-latest': { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
 
 export function statsCommand(argv: string[], ctx: CliContext): number {
   const { values, positionals } = parseFlags(argv, STATS_FLAGS);
@@ -75,26 +86,35 @@ export function cleanCommand(argv: string[], ctx: CliContext): number {
     return 0;
   }
   if (positionals.length > 1) throw new UsageError('clean takes at most one package, e.g.: shadow-upgrade clean dayjs');
-  if (positionals[0] !== undefined) {
-    const dir = recordingsDir(ctx.cwd, values.dir);
-    const spec = parsePackageSpec(positionals[0]);
-    const matching = listRecorded(dir).filter((entry) => matchesSpec(entry, spec));
-    if (matching.length === 0) {
-      ctx.stdout(`No recordings of ${positionals[0]} to clean.\n`);
+  const dir = recordingsDir(ctx.cwd, values.dir);
+  const dryRun = values['dry-run'] === true;
+  const verb = dryRun ? 'Would delete' : 'Deleted';
+
+  if (positionals[0] === undefined && !values['keep-latest']) {
+    const target = path.join(dir, RECORDINGS_DIR);
+    if (!fs.existsSync(target)) {
+      ctx.stdout('Nothing to clean.\n');
       return 0;
     }
-    for (const entry of matching) {
-      fs.rmSync(entry.dir, { recursive: true, force: true });
-      ctx.stdout(`Deleted ${entry.pkg}@${entry.version} (${entry.calls} call${entry.calls === 1 ? '' : 's'})\n`);
-    }
+    if (!dryRun) fs.rmSync(target, { recursive: true, force: true });
+    ctx.stdout(`${verb} ${displayPath(target, ctx.cwd)}\n`);
     return 0;
   }
-  const target = path.join(recordingsDir(ctx.cwd, values.dir), RECORDINGS_DIR);
-  if (!fs.existsSync(target)) {
-    ctx.stdout('Nothing to clean.\n');
+
+  const spec = positionals[0] === undefined ? undefined : parsePackageSpec(positionals[0]);
+  let matching = listRecorded(dir).filter((entry) => !spec || matchesSpec(entry, spec));
+  if (values['keep-latest']) {
+    // listRecorded sorts each package's versions in semver order, so the last one is the newest.
+    const newest = new Map(matching.map((entry) => [entry.pkg, entry.version]));
+    matching = matching.filter((entry) => newest.get(entry.pkg) !== entry.version);
+  }
+  if (matching.length === 0) {
+    ctx.stdout(positionals[0] === undefined ? 'Nothing to clean.\n' : `No recordings of ${positionals[0]} to clean.\n`);
     return 0;
   }
-  fs.rmSync(target, { recursive: true, force: true });
-  ctx.stdout(`Deleted ${displayPath(target, ctx.cwd)}\n`);
+  for (const entry of matching) {
+    if (!dryRun) fs.rmSync(entry.dir, { recursive: true, force: true });
+    ctx.stdout(`${verb} ${entry.pkg}@${entry.version} (${entry.calls} call${entry.calls === 1 ? '' : 's'})\n`);
+  }
   return 0;
 }
