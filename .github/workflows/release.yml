@@ -43,6 +43,10 @@ jobs:
             exit 1
           fi
 
+      # The release notes come from CHANGELOG.md: refuse a release it does not describe.
+      - name: Check that CHANGELOG.md describes this version
+        run: node scripts/check-changelog.js
+
       - run: npm ci --no-audit --no-fund
 
       # npm validates package.json (including the "bin" file) before prepublishOnly
