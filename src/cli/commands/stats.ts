@@ -38,7 +38,7 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
   const spec = positionals[0] === undefined ? undefined : parsePackageSpec(positionals[0]);
   const entries = listRecorded(dir).filter((entry) => !spec || matchesSpec(entry, spec));
   if (values.json) {
-    const rows = entries.map(({ pkg, version, calls, replayable, sessions }) => ({ pkg, version, calls, replayable, sessions }));
+    const rows = entries.map(({ pkg, version, calls, replayable, sessions, newer }) => ({ pkg, version, calls, replayable, sessions, ...(newer > 0 ? { newer } : {}) }));
     ctx.stdout(`${JSON.stringify(rows, null, 2)}\n`);
     return 0;
   }
@@ -55,6 +55,10 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
   const widths = header.map((title, i) => Math.max(title.length, ...rows.map((row) => (row[i] as string).length)));
   const format = (row: string[]) => row.map((cell, i) => (i === 0 ? cell.padEnd(widths[i] as number) : cell.padStart(widths[i] as number))).join('  ');
   ctx.stdout(`${[format(header), ...rows.map(format)].join('\n')}\n`);
+  const newer = entries.reduce((sum, entry) => sum + entry.newer, 0);
+  if (newer > 0) {
+    ctx.stdout(`\n${newer} record(s) use a newer recording format and are not counted. Upgrade shadow-upgrade to read them.\n`);
+  }
   return 0;
 }
 

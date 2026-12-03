@@ -10,6 +10,8 @@ export interface RecordedVersion {
   sessions: number;
   calls: number;
   replayable: number;
+  /** Records in a newer recording format, not counted in `calls`. */
+  newer: number;
 }
 
 export interface LoadedRecordings {
@@ -104,13 +106,16 @@ export function listRecorded(root: string): RecordedVersion[] {
     const files = fs.readdirSync(dir).filter((file) => file.endsWith('.jsonl'));
     let calls = 0;
     let replayable = 0;
+    let newer = 0;
     for (const file of files) {
-      for (const record of parseRecords(path.join(dir, file)).records) {
+      const parsedFile = parseRecords(path.join(dir, file));
+      for (const record of parsedFile.records) {
         calls++;
         if (record.replayable) replayable++;
       }
+      for (const count of Object.values(parsedFile.newer)) newer += count;
     }
-    result.push({ ...parsed, dir, sessions: files.length, calls, replayable });
+    result.push({ ...parsed, dir, sessions: files.length, calls, replayable, newer });
   }
   return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || a.version.localeCompare(b.version, undefined, { numeric: true }));
 }
