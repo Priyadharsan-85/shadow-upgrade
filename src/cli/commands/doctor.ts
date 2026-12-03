@@ -39,6 +39,35 @@ export interface DoctorEnvironment {
   moduleHooks: boolean;
   /** Whether `cwd` is inside a git work tree. */
   git: boolean;
+  /** The date to compare end-of-life dates with (default: now). */
+  today?: Date;
+}
+
+/**
+ * When each Node major release stops getting security fixes
+ * (https://nodejs.org/en/about/previous-releases). Update when a new release
+ * line is announced.
+ */
+export const NODE_END_OF_LIFE: Readonly<Record<number, string>> = {
+  20: '2026-04-30',
+  21: '2024-06-01',
+  22: '2027-04-30',
+  23: '2025-06-01',
+  24: '2028-04-30',
+  25: '2026-06-01',
+  26: '2029-04-30',
+  27: '2027-06-01',
+};
+
+/** A warning when this Node major is past its end of life, naming the long-term support lines still supported. */
+function endOfLifeCheck(major: number, today: Date): DoctorCheck | undefined {
+  const end = NODE_END_OF_LIFE[major];
+  if (!end || new Date(`${end}T00:00:00Z`) > today) return undefined;
+  const supported = Object.entries(NODE_END_OF_LIFE)
+    .filter(([line, date]) => Number(line) % 2 === 0 && new Date(`${date}T00:00:00Z`) > today)
+    .map(([line]) => line);
+  const advice = supported.length > 0 ? `: use a supported long-term release (Node ${supported.join(', ')})` : '';
+  return { status: 'warn', message: `Node ${major} reached end of life on ${end} and gets no security fixes${advice}` };
 }
 
 /** Whether `dir` (or the nearest folder above it that exists) can be written. */
@@ -66,6 +95,8 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
     checks.push({ status: 'fail', message: `Node ${env.node}: shadow-upgrade needs Node 20 or newer.` });
   } else {
     checks.push({ status: 'ok', message: `Node ${env.node}` });
+    const endOfLife = endOfLifeCheck(major, env.today ?? new Date());
+    if (endOfLife) checks.push(endOfLife);
     checks.push(
       env.moduleHooks
         ? { status: 'ok', message: 'import is recorded (module hooks are available)' }
