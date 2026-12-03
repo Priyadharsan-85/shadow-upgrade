@@ -131,7 +131,9 @@ Shortened from a real run on the test fixtures:
 
 ## `review --format json`
 
-`review` writes one object for the whole pull request:
+`review` writes one object for the whole pull request, to standard output or
+`--output`. `--json-output <file>` writes it as well as a report in another
+format, which is how the GitHub Action provides its `json-report` output:
 
 | Field | Meaning |
 | --- | --- |
