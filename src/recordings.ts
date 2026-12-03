@@ -19,7 +19,15 @@ export interface LoadedRecordings {
   metas: Map<string, SessionMeta>;
   /** Lines that could not be parsed (e.g. a process killed mid-write). */
   malformed: number;
+  /**
+   * Records written in a newer recording format than this version reads, by
+   * format version (`{ 2: 14 }`). They are left out of `records`.
+   */
+  newer: Record<number, number>;
 }
+
+/** The recording format version this build reads and writes. */
+export const RECORDING_FORMAT = 1;
 
 function readLines(file: string): string[] {
   return fs
@@ -28,19 +36,34 @@ function readLines(file: string): string[] {
     .filter((line) => line.trim() !== '');
 }
 
-function parseRecords(file: string): { records: CallRecord[]; malformed: number } {
+interface ParsedFile {
+  records: CallRecord[];
+  malformed: number;
+  newer: Record<number, number>;
+}
+
+function parseRecords(file: string): ParsedFile {
   const records: CallRecord[] = [];
+  const newer: Record<number, number> = {};
   let malformed = 0;
   for (const line of readLines(file)) {
+    let record: CallRecord;
     try {
-      const record = JSON.parse(line) as CallRecord;
-      if (record && record.v === 1 && typeof record.id === 'number' && typeof record.session === 'string') records.push(record);
-      else malformed++;
+      record = JSON.parse(line) as CallRecord;
     } catch {
+      malformed++;
+      continue;
+    }
+    const format = (record as { v?: unknown } | null)?.v;
+    if (typeof format === 'number' && Number.isInteger(format) && format > RECORDING_FORMAT) {
+      newer[format] = (newer[format] ?? 0) + 1;
+    } else if (record && record.v === RECORDING_FORMAT && typeof record.id === 'number' && typeof record.session === 'string') {
+      records.push(record);
+    } else {
       malformed++;
     }
   }
-  return { records, malformed };
+  return { records, malformed, newer };
 }
 
 /** Splits `@scope+name@1.2.3` into its package name and version. */
@@ -87,6 +110,7 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
 
   const records: CallRecord[] = [];
   const metas = new Map<string, SessionMeta>();
+  const newer: Record<number, number> = {};
   let malformed = 0;
   for (const file of fs.readdirSync(chosen.dir).sort()) {
     const full = path.join(chosen.dir, file);
@@ -94,6 +118,7 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
       const parsed = parseRecords(full);
       records.push(...parsed.records);
       malformed += parsed.malformed;
+      for (const [format, count] of Object.entries(parsed.newer)) newer[Number(format)] = (newer[Number(format)] ?? 0) + count;
     } else if (file.endsWith('.meta.json')) {
       try {
         const meta = JSON.parse(fs.readFileSync(full, 'utf8')) as SessionMeta;
@@ -105,7 +130,7 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
   }
   // Ids grow in call order within a session, so parents always come before the calls that use them.
   records.sort((a, b) => (a.session === b.session ? a.id - b.id : a.session < b.session ? -1 : 1));
-  return { pkg, version: chosen.version, records, metas, malformed };
+  return { pkg, version: chosen.version, records, metas, malformed, newer };
 }
 
 export function recordedVersions(root: string, pkg: string): string[] {
