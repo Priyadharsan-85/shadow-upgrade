@@ -91,7 +91,8 @@ counts these as changes. Common causes:
 - the call depends on state set up earlier in a way replay cannot see, such as
   a plugin registered with a callback or a global configured by your app;
 - the recording was made with a different version than the baseline. The
-  report then warns: `Calls were recorded with X but the baseline is Y`. Pass
+  report then warns: `Calls were recorded with X but the baseline is Y`, and
+  `shadow-upgrade doctor` points it out before you check. Pass
   `--from <recorded version>` so the baseline is the version you recorded.
 
 ### Many calls are `not replayed`
