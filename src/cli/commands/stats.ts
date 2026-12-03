@@ -59,7 +59,15 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
   const spec = positionals[0] === undefined ? undefined : parsePackageSpec(positionals[0]);
   const entries = listRecorded(dir).filter((entry) => !spec || matchesSpec(entry, spec));
   if (values.json) {
-    const rows = entries.map(({ pkg, version, calls, replayable, sessions, newer }) => ({ pkg, version, calls, replayable, sessions, ...(newer > 0 ? { newer } : {}) }));
+    const rows = entries.map(({ pkg, version, calls, replayable, sessions, newer, lastRecordedAt }) => ({
+      pkg,
+      version,
+      calls,
+      replayable,
+      sessions,
+      ...(lastRecordedAt === undefined ? {} : { lastRecordedAt: new Date(lastRecordedAt).toISOString() }),
+      ...(newer > 0 ? { newer } : {}),
+    }));
     ctx.stdout(`${JSON.stringify(rows, null, 2)}\n`);
     return 0;
   }
@@ -71,8 +79,14 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
     );
     return 0;
   }
-  const rows = entries.map((entry) => [`${entry.pkg}@${entry.version}`, String(entry.calls), entry.calls === 0 ? '-' : `${Math.round((entry.replayable / entry.calls) * 100)}%`, String(entry.sessions)]);
-  const header = ['package', 'calls', 'replayable', 'sessions'];
+  const rows = entries.map((entry) => [
+    `${entry.pkg}@${entry.version}`,
+    String(entry.calls),
+    entry.calls === 0 ? '-' : `${Math.round((entry.replayable / entry.calls) * 100)}%`,
+    String(entry.sessions),
+    entry.lastRecordedAt === undefined ? '-' : new Date(entry.lastRecordedAt).toISOString().slice(0, 10),
+  ]);
+  const header = ['package', 'calls', 'replayable', 'sessions', 'last recorded'];
   const widths = header.map((title, i) => Math.max(title.length, ...rows.map((row) => (row[i] as string).length)));
   const format = (row: string[]) => row.map((cell, i) => (i === 0 ? cell.padEnd(widths[i] as number) : cell.padStart(widths[i] as number))).join('  ');
   ctx.stdout(`${[format(header), ...rows.map(format)].join('\n')}\n`);
