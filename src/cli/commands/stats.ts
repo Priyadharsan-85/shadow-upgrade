@@ -27,8 +27,14 @@ Examples:
   shadow-upgrade clean @scope/name@1.0.0
 `;
 
+/** The flags `statsCommand` accepts; every one is described in its help. */
+export const STATS_FLAGS = { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
+
+/** The flags `cleanCommand` accepts; every one is described in its help. */
+export const CLEAN_FLAGS = { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } } as const;
+
 export function statsCommand(argv: string[], ctx: CliContext): number {
-  const { values, positionals } = parseFlags(argv, { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } });
+  const { values, positionals } = parseFlags(argv, STATS_FLAGS);
   if (values.help) {
     ctx.stdout(STATS_HELP);
     return 0;
@@ -63,7 +69,7 @@ export function statsCommand(argv: string[], ctx: CliContext): number {
 }
 
 export function cleanCommand(argv: string[], ctx: CliContext): number {
-  const { values, positionals } = parseFlags(argv, { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } });
+  const { values, positionals } = parseFlags(argv, CLEAN_FLAGS);
   if (values.help) {
     ctx.stdout(CLEAN_HELP);
     return 0;
