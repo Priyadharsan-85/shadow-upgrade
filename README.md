@@ -434,6 +434,7 @@ What remains for 1.0 is tracked in
 | --- | --- |
 | [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
 | [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
+| [JSON report](docs/json-report.md) | Tool authors: every field of `--format json` |
 | [Recording real traffic](docs/production.md) | Operators: recording staging or production servers safely |
 | [Troubleshooting](docs/troubleshooting.md) | Nothing recorded, unstable or skipped calls, CI problems |
 | [Performance](docs/performance.md) | What recording costs per call, and how to record real traffic |
