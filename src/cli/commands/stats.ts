@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { displayPath } from '../../callsite';
 import { RECORDINGS_DIR } from '../../recorder/store';
-import { listRecorded, matchesSpec, parsePackageSpec } from '../../recordings';
+import { listRecorded, listSessions, matchesSpec, parsePackageSpec } from '../../recordings';
 import { parseFlags, recordingsDir, UsageError, type CliContext } from '../context';
 
 export const STATS_HELP = `Usage: shadow-upgrade stats [<package>[@<version>]] [options]
@@ -24,6 +24,8 @@ version of one package, or one version.
 Options:
       --dir <folder>   Recordings folder (default: .shadow)
       --keep-latest    Keep the newest recorded version of each package
+      --older-than <days>
+                       Delete only sessions recorded more than <days> ago
       --dry-run        List what would be deleted, and delete nothing
   -h, --help           Show this help
 
@@ -32,6 +34,7 @@ Examples:
   shadow-upgrade clean dayjs
   shadow-upgrade clean @scope/name@1.0.0
   shadow-upgrade clean --keep-latest --dry-run
+  shadow-upgrade clean --older-than 30
 `;
 /** The flags `statsCommand` accepts; every one is described in its help. */
 export const STATS_FLAGS = { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
@@ -40,6 +43,7 @@ export const STATS_FLAGS = { dir: { type: 'string' }, json: { type: 'boolean' },
 export const CLEAN_FLAGS = {
   dir: { type: 'string' },
   'keep-latest': { type: 'boolean' },
+  'older-than': { type: 'string' },
   'dry-run': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
@@ -90,6 +94,25 @@ export function cleanCommand(argv: string[], ctx: CliContext): number {
   const dryRun = values['dry-run'] === true;
   const verb = dryRun ? 'Would delete' : 'Deleted';
 
+  if (values['older-than'] !== undefined) {
+    if (values['keep-latest']) throw new UsageError('Use --older-than or --keep-latest, not both');
+    const days = Number(values['older-than']);
+    if (!Number.isFinite(days) || days < 0) throw new UsageError(`--older-than must be a number of days (got "${values['older-than']}")`);
+    const before = (ctx.now ?? Date.now()) - days * 86_400_000;
+    const spec = positionals[0] === undefined ? undefined : parsePackageSpec(positionals[0]);
+    const old = listSessions(dir).filter((session) => session.startedAt < before && (!spec || matchesSpec(session, spec)));
+    if (old.length === 0) {
+      ctx.stdout(`No sessions older than ${days} day${days === 1 ? '' : 's'} to clean.\n`);
+      return 0;
+    }
+    for (const session of old) {
+      if (!dryRun) for (const file of session.files) fs.rmSync(file, { force: true });
+      ctx.stdout(`${verb} ${session.pkg}@${session.version} session ${session.session} (${session.calls} call${session.calls === 1 ? '' : 's'}, ${new Date(session.startedAt).toISOString().slice(0, 10)})\n`);
+    }
+    if (!dryRun) removeEmptyVersionFolders(dir);
+    return 0;
+  }
+
   if (positionals[0] === undefined && !values['keep-latest']) {
     const target = path.join(dir, RECORDINGS_DIR);
     if (!fs.existsSync(target)) {
@@ -117,4 +140,11 @@ export function cleanCommand(argv: string[], ctx: CliContext): number {
     ctx.stdout(`${verb} ${entry.pkg}@${entry.version} (${entry.calls} call${entry.calls === 1 ? '' : 's'})\n`);
   }
   return 0;
+}
+
+/** Removes version folders left without any session. */
+function removeEmptyVersionFolders(dir: string): void {
+  for (const entry of listRecorded(dir)) {
+    if (fs.readdirSync(entry.dir).length === 0) fs.rmdirSync(entry.dir);
+  }
 }
