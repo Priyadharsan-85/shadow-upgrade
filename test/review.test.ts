@@ -196,6 +196,23 @@ describe('review', () => {
     assert.match(summary, /dayjs\.field999/);
   });
 
+  it('annotates the changed call sites in GitHub Actions only', async () => {
+    const analyze = async (options: AnalyzeOptions): Promise<Report> => ({
+      ...reportFor(options, 'breaking'),
+      groups: [{ label: `${options.pkg}.format()`, severity: 'breaking', summary: 'Used to return a value; now throws an error.', calls: 2, callsites: [{ site: 'src/invoice.js:5', calls: 2 }], examples: [], diffs: [] }],
+    });
+    const runWith = async (env: NodeJS.ProcessEnv) => {
+      const err: string[] = [];
+      const ctx: CliContext = { cwd: repo, env, color: false, stdout: () => undefined, stderr: (t) => err.push(t) };
+      await reviewCommand(['--base', 'base', '--head', 'head', '--fail-on', 'never'], ctx, { analyze });
+      return err.join('');
+    };
+    const inActions = await runWith({ GITHUB_ACTIONS: 'true' });
+    assert.match(inActions, /^::error file=src\/invoice\.js,line=5,title=Shadow Upgrade%3A dayjs\.format\(\) \(dayjs 1\.11\.10 → 1\.11\.13\)::Used to return a value; now throws an error\.$/m);
+    assert.match(inActions, /^::error file=src\/invoice\.js,line=5,title=Shadow Upgrade%3A ms\.format\(\)/m);
+    assert.doesNotMatch(await runWith({}), /::error/);
+  });
+
   it('says so when no upgraded dependency has recordings', async () => {
     const result = await run(['--dir', 'no-recordings-here'], {});
     assert.equal(result.code, 0, result.stderr);
