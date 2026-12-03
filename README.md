@@ -365,6 +365,11 @@ easydate(1796083200000).add(2).format()
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
 
+`check` and `review` print a report for people (`--format text` or
+`markdown`) and can write one for scripts at the same time with
+`--json-output <file>`; its fields are listed in
+[docs/json-report.md](docs/json-report.md).
+
 When no recorded call can be compared on both versions (every call is unstable
 or not replayed), the verdict is **unknown**: the upgrade was not verified.
 This prints a warning (a workflow annotation in GitHub Actions) and fails only
