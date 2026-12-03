@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- In GitHub Actions, `check` and `review` annotate the lines of your code that
+  make each changed call: an error for a breaking change, a warning for the
+  others, at most ten per run, linked from the run summary. Workflow messages are
+  now escaped as GitHub requires, including the "was not verified" warning. (#100)
+
 ## 0.11.1 (2026-12-03)
 
 - `doctor` warns when the running Node version is past its end of life (Node
