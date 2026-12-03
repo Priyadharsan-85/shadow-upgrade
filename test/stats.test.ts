@@ -57,6 +57,10 @@ describe('stats and clean', () => {
     store.add(call('dayjs', '1.10.0', 1));
     store.add(call('@acme/dates', '2.0.0', 1));
     store.flush();
+    const recordedAt = new Date(Date.UTC(2026, 10, 20, 12));
+    for (const [pkg, version] of [['dayjs', '1.11.0'], ['dayjs', '1.10.0'], ['@acme/dates', '2.0.0']] as const) {
+      fs.utimesSync(`${versionDir(`${cwd}/.shadow`, pkg, version)}/s.jsonl`, recordedAt, recordedAt);
+    }
   });
 
   afterEach(() => removeDir(cwd));
@@ -64,9 +68,9 @@ describe('stats and clean', () => {
   it('lists every recorded version', async () => {
     const result = await run('stats');
     assert.equal(result.code, 0);
-    assert.match(result.out, /^package\s+calls\s+replayable\s+sessions\n/);
-    assert.match(result.out, /@acme\/dates@2\.0\.0\s+1\s+100%\s+1/);
-    assert.match(result.out, /dayjs@1\.11\.0\s+2\s+50%\s+1/);
+    assert.match(result.out, /^package\s+calls\s+replayable\s+sessions\s+last recorded\n/);
+    assert.match(result.out, /@acme\/dates@2\.0\.0\s+1\s+100%\s+1\s+2026-11-20\n/);
+    assert.match(result.out, /dayjs@1\.11\.0\s+2\s+50%\s+1\s+2026-11-20\n/);
   });
 
   it('lists one package, or one version of it', async () => {
@@ -89,9 +93,9 @@ describe('stats and clean', () => {
     const result = await run('stats', '--json');
     assert.equal(result.code, 0);
     assert.deepEqual(JSON.parse(result.out), [
-      { pkg: '@acme/dates', version: '2.0.0', calls: 1, replayable: 1, sessions: 1 },
-      { pkg: 'dayjs', version: '1.10.0', calls: 1, replayable: 1, sessions: 1 },
-      { pkg: 'dayjs', version: '1.11.0', calls: 2, replayable: 1, sessions: 1 },
+      { pkg: '@acme/dates', version: '2.0.0', calls: 1, replayable: 1, sessions: 1, lastRecordedAt: '2026-11-20T12:00:00.000Z' },
+      { pkg: 'dayjs', version: '1.10.0', calls: 1, replayable: 1, sessions: 1, lastRecordedAt: '2026-11-20T12:00:00.000Z' },
+      { pkg: 'dayjs', version: '1.11.0', calls: 2, replayable: 1, sessions: 1, lastRecordedAt: '2026-11-20T12:00:00.000Z' },
     ]);
     assert.deepEqual(JSON.parse((await run('stats', 'lodash', '--json')).out), []);
   });
@@ -100,7 +104,7 @@ describe('stats and clean', () => {
     const file = `${versionDir(`${cwd}/.shadow`, 'dayjs', '1.11.0')}/s.jsonl`;
     fs.appendFileSync(file, `${JSON.stringify({ ...call('dayjs', '1.11.0', 3), v: 2 })}\n`);
     const text = await run('stats', 'dayjs@1.11.0');
-    assert.match(text.out, /dayjs@1\.11\.0\s+2\s+50%\s+1\n\n1 record\(s\) use a newer recording format and are not counted\. Upgrade shadow-upgrade/);
+    assert.match(text.out, /dayjs@1\.11\.0\s+2\s+50%\s+1\s+\S+\n\n1 record\(s\) use a newer recording format and are not counted\. Upgrade shadow-upgrade/);
     const json = JSON.parse((await run('stats', '--json')).out) as Array<{ version: string; newer?: number }>;
     assert.deepEqual(json.map((row) => row.newer), [undefined, undefined, 1]);
   });
