@@ -124,7 +124,8 @@ The base revision is not in the clone. In GitHub Actions, check out with
 ### An upgrade is listed under "no recordings"
 
 `review` found the upgrade but there are no recordings for that package in
-`.shadow` (or `--dir`). Commit recordings made with `record`, or let the Action
+`.shadow` (or `--dir`). `shadow-upgrade stats <package>` shows what is
+recorded for it. Commit recordings made with `record`, or let the Action
 record on the base branch.
 
 ### The check failed, but nothing changed
