@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { main } from '../src/cli/index';
 import type { CliContext } from '../src/cli/context';
 import { RecordingStore, versionDir } from '../src/recorder/store';
 import { listRecorded } from '../src/recordings';
 import type { CallRecord } from '../src/types';
-import path from 'node:path';
 import { removeDir, repoRoot, tempDir } from './helpers';
 
 const call = (pkg: string, version: string, id: number, replayable = true): CallRecord => ({
