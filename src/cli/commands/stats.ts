@@ -2,12 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { displayPath } from '../../callsite';
 import { RECORDINGS_DIR } from '../../recorder/store';
-import { listRecorded } from '../../recordings';
-import { parseFlags, recordingsDir, type CliContext } from '../context';
+import { listRecorded, matchesSpec, parsePackageSpec } from '../../recordings';
+import { parseFlags, recordingsDir, UsageError, type CliContext } from '../context';
 
-export const STATS_HELP = `Usage: shadow-upgrade stats [--dir <folder>]
+export const STATS_HELP = `Usage: shadow-upgrade stats [<package>[@<version>]] [options]
 
-Lists the recorded packages, versions and number of calls.
+Lists the recorded packages, versions and number of calls. With a package,
+lists only its versions.
+
+Options:
+      --dir <folder>   Recordings folder (default: .shadow)
+      --json           Print the list as JSON, for scripts
+  -h, --help           Show this help
 `;
 
 export const CLEAN_HELP = `Usage: shadow-upgrade clean [--dir <folder>]
@@ -16,15 +22,26 @@ Deletes all recordings in the folder (default: .shadow).
 `;
 
 export function statsCommand(argv: string[], ctx: CliContext): number {
-  const { values } = parseFlags(argv, { dir: { type: 'string' }, help: { type: 'boolean', short: 'h' } });
+  const { values, positionals } = parseFlags(argv, { dir: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } });
   if (values.help) {
     ctx.stdout(STATS_HELP);
     return 0;
   }
+  if (positionals.length > 1) throw new UsageError('stats takes at most one package, e.g.: shadow-upgrade stats dayjs');
   const dir = recordingsDir(ctx.cwd, values.dir);
-  const entries = listRecorded(dir);
+  const spec = positionals[0] === undefined ? undefined : parsePackageSpec(positionals[0]);
+  const entries = listRecorded(dir).filter((entry) => !spec || matchesSpec(entry, spec));
+  if (values.json) {
+    const rows = entries.map(({ pkg, version, calls, replayable, sessions }) => ({ pkg, version, calls, replayable, sessions }));
+    ctx.stdout(`${JSON.stringify(rows, null, 2)}\n`);
+    return 0;
+  }
   if (entries.length === 0) {
-    ctx.stdout(`No recordings in ${displayPath(dir, ctx.cwd)}. Start with: shadow-upgrade record -- npm test\n`);
+    ctx.stdout(
+      spec
+        ? `No recordings of ${positionals[0]} in ${displayPath(dir, ctx.cwd)}.\n`
+        : `No recordings in ${displayPath(dir, ctx.cwd)}. Start with: shadow-upgrade record -- npm test\n`,
+    );
     return 0;
   }
   const rows = entries.map((entry) => [`${entry.pkg}@${entry.version}`, String(entry.calls), entry.calls === 0 ? '-' : `${Math.round((entry.replayable / entry.calls) * 100)}%`, String(entry.sessions)]);
