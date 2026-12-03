@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { Report } from '../src/analyze';
-import { COMMENT_MARKER, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
+import { COMMENT_LIMIT, COMMENT_MARKER, fitMarkdown, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
 import { repoRoot } from './helpers';
 
 const report: Report = {
@@ -157,6 +157,47 @@ describe('changelog in reports', () => {
     const parsed = JSON.parse(renderJson({ ...withChangelog, verdicts: [] }));
     assert.equal(parsed.changelog.entries.length, 2);
     assert.equal(parsed.groups[1].related[0].version, '3.0.0');
+  });
+});
+
+describe('fitting a report in a pull request comment', () => {
+  const template = report.groups[1] as Report['groups'][number];
+  // 400 changes with long examples, and 1,000 minor differences (every one is listed):
+  // far over GitHub's 65,536 characters.
+  const huge: Report = {
+    ...report,
+    groups: [
+      ...Array.from({ length: 400 }, (_, i) => ({
+        ...template,
+        label: `easydate.fn${i}()`,
+        examples: [{ ...template.examples[0], before: `"${'a'.repeat(200)}"`, after: `"${'b'.repeat(200)}"` } as Report['groups'][number]['examples'][number]],
+      })),
+      ...Array.from({ length: 1000 }, (_, i) => ({ label: `easydate.extra${i}()`, severity: 'info' as const, summary: `\`$.field${i}\` is new (${'y'.repeat(80)}).`, calls: 1, callsites: [], examples: [], diffs: [] })),
+    ],
+    changelog: { file: 'CHANGELOG.md', entries: [{ version: '3.0.0', text: Array.from({ length: 500 }, (_, i) => `- change ${i} ${'x'.repeat(80)}`).join('\n') }] },
+  };
+  const balanced = (text: string) => (text.match(/<details>/g) ?? []).length === (text.match(/<\/details>/g) ?? []).length;
+
+  it('leaves a report that fits unchanged', () => {
+    assert.equal(fitMarkdown((options) => renderMarkdown(report, options), 'note'), renderMarkdown(report));
+  });
+
+  it('shows fewer details until the report fits, and says so', () => {
+    assert.ok(renderMarkdown(huge).length > COMMENT_LIMIT, 'the test report must be too long');
+    const fitted = fitMarkdown((options) => renderMarkdown(huge, options), 'Run it locally.');
+    assert.ok(fitted.length <= COMMENT_LIMIT, String(fitted.length));
+    assert.ok(fitted.startsWith(`${COMMENT_MARKER}\n> ✂️ Shortened to fit a pull request comment. Run it locally.\n`));
+    assert.match(fitted, /### Shadow Upgrade: `easydate` 2\.0\.0 → 3\.0\.0/);
+    assert.match(fitted, /…and [\d,]+ more changes/);
+    assert.ok(balanced(fitted), 'every collapsed section is closed');
+  });
+
+  it('falls back to the summary, then to whole lines', () => {
+    const tooLong = () => `${COMMENT_MARKER}\n${'line\n'.repeat(20_000)}`;
+    assert.equal(fitMarkdown(tooLong, 'n', () => `${COMMENT_MARKER}\nshort\n`), `${COMMENT_MARKER}\n> ✂️ Shortened to fit a pull request comment. n\n\nshort\n`);
+    const cut = fitMarkdown(tooLong, 'n', undefined, 1000);
+    assert.ok(cut.length <= 1000);
+    assert.ok(cut.endsWith('line\n'), 'no line is cut in half');
   });
 });
 
