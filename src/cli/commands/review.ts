@@ -2,8 +2,9 @@ import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
-import { COMMENT_MARKER, inlineCode, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
+import { COMMENT_MARKER, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
+import { toolVersion } from '../../version';
 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
@@ -129,7 +130,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
   const reports = checked.flatMap((item) => (item.report ? [item.report] : []));
   let rendered: string;
   if (format === 'markdown') rendered = combineMarkdown(checked, unrecorded);
-  else if (format === 'json') rendered = `${JSON.stringify({ changes, unrecorded, results: checked.map((item) => (item.report ? JSON.parse(renderJson(item.report)) : { ...item.change, error: item.error })) }, null, 2)}\n`;
+  else if (format === 'json') rendered = renderReviewJson(changes, unrecorded, checked);
   else rendered = reports.map((report) => renderText(report, { color: ctx.color })).join('\n') || 'No upgraded dependency has recordings.\n';
 
   if (values.output) {
@@ -146,4 +147,11 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
   // A check that failed to run is as unverified as an "unknown" verdict.
   const failed = checked.some((item) => shouldFail(item.report?.verdict ?? 'unknown', failOn));
   return failed ? 1 : 0;
+}
+
+/** `review --format json`: documented in docs/json-report.md. */
+function renderReviewJson(changes: DependencyChange[], unrecorded: DependencyChange[], checked: Checked[]): string {
+  const results = checked.map((item) => (item.report ? JSON.parse(renderJson(item.report)) : { ...item.change, error: item.error }));
+  const output = { schemaVersion: REPORT_SCHEMA_VERSION, tool: { name: 'shadow-upgrade', version: toolVersion() }, changes, unrecorded, results };
+  return `${JSON.stringify(output, null, 2)}\n`;
 }
