@@ -2,7 +2,7 @@ import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
-import { COMMENT_MARKER, fitMarkdown, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, type MarkdownOptions } from '../../report';
+import { COMMENT_LIMIT, COMMENT_MARKER, fitMarkdown, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, SUMMARY_LIMIT, type MarkdownOptions } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 import { toolVersion } from '../../version';
 
@@ -20,6 +20,9 @@ Options:
       --format <format>     markdown (default), text or json
       --output <file>       Write the report to a file
       --json-output <file>  Also write the JSON report to a file, whatever --format is
+      --summary-output <file>
+                            Also write the Markdown report sized for a GitHub Actions
+                            job summary (1 MiB) rather than a comment
       --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
                             "changed" also fails when an upgrade could not be verified
       --timeout <seconds>   Limit per replay process (default: 120)
@@ -95,6 +98,7 @@ export const REVIEW_FLAGS = {
   format: { type: 'string' },
   output: { type: 'string' },
   'json-output': { type: 'string' },
+  'summary-output': { type: 'string' },
   'fail-on': { type: 'string' },
   timeout: { type: 'string' },
   'cache-dir': { type: 'string' },
@@ -146,11 +150,19 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
 
   const reports = checked.flatMap((item) => (item.report ? [item.report] : []));
   let rendered: string;
-  if (format === 'markdown') {
-    rendered = fitMarkdown(
+  const markdown = (limit: number, fullReport: string) =>
+    fitMarkdown(
       (options) => combineMarkdown(checked, unrecorded, options),
-      'For the full report, run `shadow-upgrade review` locally, or read the `json-report` output of the GitHub Action.',
+      fullReport,
       () => summaryMarkdown(checked, unrecorded),
+      limit,
+    );
+  if (format === 'markdown') {
+    rendered = markdown(
+      COMMENT_LIMIT,
+      values['summary-output']
+        ? 'The full report is in the job summary of this workflow run.'
+        : 'For the full report, run `shadow-upgrade review` locally, or read the `json-report` output of the GitHub Action.',
     );
   } else if (format === 'json') rendered = renderReviewJson(changes, unrecorded, checked);
   else rendered = reports.map((report) => renderText(report, { color: ctx.color })).join('\n') || 'No upgraded dependency has recordings.\n';
@@ -160,6 +172,11 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     ctx.stderr(`shadow-upgrade: report written to ${file}\n`);
   } else {
     ctx.stdout(rendered);
+  }
+  if (values['summary-output']) {
+    const summary = markdown(SUMMARY_LIMIT, 'Even the job summary has a size limit; run `shadow-upgrade review` locally for the full report.');
+    const file = writeFile(ctx.cwd, values['summary-output'], summary);
+    ctx.stderr(`shadow-upgrade: job summary written to ${file}\n`);
   }
   if (values['json-output']) {
     const json = format === 'json' ? rendered : renderReviewJson(changes, unrecorded, checked);
