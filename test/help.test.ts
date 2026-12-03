@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import { CHECK_FLAGS, CHECK_HELP } from '../src/cli/commands/check';
 import { RECORD_FLAGS, RECORD_HELP } from '../src/cli/commands/record';
 import { REVIEW_FLAGS, REVIEW_HELP } from '../src/cli/commands/review';
 import { CLEAN_FLAGS, CLEAN_HELP, STATS_FLAGS, STATS_HELP } from '../src/cli/commands/stats';
+import { HELP } from '../src/cli/index';
+import { repoRoot } from './helpers';
 
 const commands: Array<[string, object, string]> = [
   ['record', RECORD_FLAGS, RECORD_HELP],
@@ -29,4 +33,21 @@ describe('command help', () => {
       }
     });
   }
+});
+
+describe('command list', () => {
+  const names = commands.map(([name]) => name).sort();
+
+  it('the main help lists every command', () => {
+    const block = HELP.slice(HELP.indexOf('Commands:'), HELP.indexOf('\n\n', HELP.indexOf('Commands:')));
+    const listed = [...block.matchAll(/^ {2}([a-z]+)\b/gm)].map((match) => match[1] as string).sort();
+    assert.deepEqual(listed, names);
+  });
+
+  it("the README's CLI reference lists every command", () => {
+    const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
+    const section = readme.slice(readme.indexOf('## CLI reference'));
+    const listed = [...section.matchAll(/^\| `([a-z]+)\b/gm)].map((match) => match[1] as string);
+    assert.deepEqual([...new Set(listed)].sort(), names);
+  });
 });
