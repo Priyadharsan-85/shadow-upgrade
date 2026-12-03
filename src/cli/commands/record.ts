@@ -80,20 +80,23 @@ function run(command: string, cwd: string, env: NodeJS.ProcessEnv): Promise<numb
   });
 }
 
+/** The flags `recordCommand` accepts; every one is described in its help. */
+export const RECORD_FLAGS = {
+  packages: { type: 'string', short: 'p' },
+  dir: { type: 'string' },
+  'max-calls': { type: 'string' },
+  sample: { type: 'string' },
+  'include-dependencies': { type: 'boolean' },
+  'no-redact': { type: 'boolean' },
+  'redact-keys': { type: 'string' },
+  debug: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
 export async function recordCommand(argv: string[], ctx: CliContext): Promise<number> {
   const split = argv.indexOf('--');
   const flagArgs = split === -1 ? argv : argv.slice(0, split);
-  const { values, positionals } = parseFlags(flagArgs, {
-    packages: { type: 'string', short: 'p' },
-    dir: { type: 'string' },
-    'max-calls': { type: 'string' },
-    sample: { type: 'string' },
-    'include-dependencies': { type: 'boolean' },
-    'no-redact': { type: 'boolean' },
-    'redact-keys': { type: 'string' },
-    debug: { type: 'boolean' },
-    help: { type: 'boolean', short: 'h' },
-  });
+  const { values, positionals } = parseFlags(flagArgs, RECORD_FLAGS);
   if (values.help) {
     ctx.stdout(RECORD_HELP);
     return 0;
