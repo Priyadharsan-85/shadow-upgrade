@@ -101,14 +101,16 @@ runs:
       run: |
         report="$RUNNER_TEMP/shadow-upgrade-report.md"
         json_report="$RUNNER_TEMP/shadow-upgrade-report.json"
+        summary="$RUNNER_TEMP/shadow-upgrade-summary.md"
         set +e
-        node "$CLI" review --base "$BASE" --dir "$RECORDINGS" --fail-on "$FAIL_ON" --output "$report" --json-output "$json_report"
+        node "$CLI" review --base "$BASE" --dir "$RECORDINGS" --fail-on "$FAIL_ON" --output "$report" --json-output "$json_report" --summary-output "$summary"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         echo "report=$report" >> "$GITHUB_OUTPUT"
         if [ -f "$json_report" ]; then echo "json-report=$json_report" >> "$GITHUB_OUTPUT"; fi
-        if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+        # The comment may be shortened to fit; the job summary holds the full report.
+        if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; elif [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
 
     - name: Comment on the pull request
       if: inputs.comment == 'true' && github.event.pull_request.number && steps.review.outputs.exit-code != '2'
