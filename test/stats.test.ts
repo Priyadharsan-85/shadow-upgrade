@@ -6,7 +6,8 @@ import type { CliContext } from '../src/cli/context';
 import { RecordingStore, versionDir } from '../src/recorder/store';
 import { listRecorded } from '../src/recordings';
 import type { CallRecord } from '../src/types';
-import { removeDir, tempDir } from './helpers';
+import path from 'node:path';
+import { removeDir, repoRoot, tempDir } from './helpers';
 
 const call = (pkg: string, version: string, id: number, replayable = true): CallRecord => ({
   v: 1,
@@ -107,6 +108,16 @@ describe('stats and clean', () => {
     assert.match(text.out, /dayjs@1\.11\.0\s+2\s+50%\s+1\s+\S+\n\n1 record\(s\) use a newer recording format and are not counted\. Upgrade shadow-upgrade/);
     const json = JSON.parse((await run('stats', '--json')).out) as Array<{ version: string; newer?: number }>;
     assert.deepEqual(json.map((row) => row.newer), [undefined, undefined, 1]);
+  });
+
+  it('prints only the stats fields docs/json-report.md lists', async () => {
+    const doc = fs.readFileSync(path.join(repoRoot, 'docs', 'json-report.md'), 'utf8');
+    const section = doc.slice(doc.indexOf('## `stats --json`')).split('\n## ')[0] ?? '';
+    const documented = new Set([...section.matchAll(/^\| `([a-zA-Z]+)`/gm)].map((match) => match[1]));
+    fs.appendFileSync(`${versionDir(`${cwd}/.shadow`, 'dayjs', '1.11.0')}/s.jsonl`, `${JSON.stringify({ ...call('dayjs', '1.11.0', 9), v: 2 })}\n`);
+    for (const row of JSON.parse((await run('stats', '--json')).out) as object[]) {
+      for (const key of Object.keys(row)) assert.ok(documented.has(key), `stats --json writes "${key}", which docs/json-report.md does not list`);
+    }
   });
 
   it('refuses more than one package', async () => {
