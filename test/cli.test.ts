@@ -96,6 +96,21 @@ describe('CLI end to end', () => {
     assert.match(text.stdout, /changelog 3\.0\.0: `format\(\)` now defaults to the US order/);
   });
 
+  it('writes a Markdown and a JSON report in one check with --json-output', () => {
+    const result = cli(
+      ['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--output', 'both.md', '--json-output', 'out/both.json', '--calls'],
+      app,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(fs.readFileSync(path.join(app, 'both.md'), 'utf8'), /Shadow Upgrade: `easydate` 2\.0\.0 → 3\.0\.0/);
+    const json = JSON.parse(fs.readFileSync(path.join(app, 'out', 'both.json'), 'utf8')) as { schemaVersion: number; pkg: string; verdict: string; calls?: unknown[] };
+    assert.equal(json.schemaVersion, 1);
+    assert.equal(json.pkg, 'easydate');
+    assert.equal(json.verdict, 'review');
+    assert.ok(json.calls && json.calls.length > 0, '--calls applies to the JSON file');
+    assert.match(result.stderr, /JSON report written to .*both\.json/);
+  });
+
   it('explains changes with a local model when asked to', async () => {
     const prompts: string[] = [];
     const server = http.createServer((req, res) => {
