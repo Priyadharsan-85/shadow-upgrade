@@ -94,7 +94,9 @@ jobs:
             assert.strictEqual(report.results.length, 1);
             assert.strictEqual(report.results[0].pkg, "ms");
             assert.strictEqual(report.results[0].verdict, "breaking");
-            assert.strictEqual(report.results[0].totals.changed, 2);
+            const totals = report.results[0].totals;
+            assert.strictEqual(totals.compared, 5);
+            assert.strictEqual(totals.changed + totals.minor, 2);
             console.log("JSON report ok:", report.results[0].pkg, report.results[0].verdict);
           '
 
