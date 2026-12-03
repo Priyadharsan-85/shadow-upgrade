@@ -62,10 +62,10 @@ describe('recordings', () => {
     fs.appendFileSync(path.join(versionDir(root, '@acme/dates', '2.0.0'), 'a.jsonl'), '{"truncated\n');
 
     assert.deepEqual(
-      listRecorded(root).map(({ pkg, version, sessions, calls, replayable }) => ({ pkg, version, sessions, calls, replayable })),
+      listRecorded(root).map(({ pkg, version, sessions, calls, replayable, newer }) => ({ pkg, version, sessions, calls, replayable, newer })),
       [
-        { pkg: '@acme/dates', version: '1.0.0', sessions: 1, calls: 1, replayable: 1 },
-        { pkg: '@acme/dates', version: '2.0.0', sessions: 2, calls: 3, replayable: 2 },
+        { pkg: '@acme/dates', version: '1.0.0', sessions: 1, calls: 1, replayable: 1, newer: 0 },
+        { pkg: '@acme/dates', version: '2.0.0', sessions: 2, calls: 3, replayable: 2, newer: 0 },
       ],
     );
     assert.deepEqual(recordedVersions(root, '@acme/dates'), ['1.0.0', '2.0.0']);

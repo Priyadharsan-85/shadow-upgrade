@@ -93,6 +93,15 @@ describe('stats and clean', () => {
     assert.deepEqual(JSON.parse((await run('stats', 'lodash', '--json')).out), []);
   });
 
+  it('says when records in a newer format are not counted', async () => {
+    const file = `${versionDir(`${cwd}/.shadow`, 'dayjs', '1.11.0')}/s.jsonl`;
+    fs.appendFileSync(file, `${JSON.stringify({ ...call('dayjs', '1.11.0', 3), v: 2 })}\n`);
+    const text = await run('stats', 'dayjs@1.11.0');
+    assert.match(text.out, /dayjs@1\.11\.0\s+2\s+50%\s+1\n\n1 record\(s\) use a newer recording format and are not counted\. Upgrade shadow-upgrade/);
+    const json = JSON.parse((await run('stats', '--json')).out) as Array<{ version: string; newer?: number }>;
+    assert.deepEqual(json.map((row) => row.newer), [undefined, undefined, 1]);
+  });
+
   it('refuses more than one package', async () => {
     const result = await run('stats', 'dayjs', 'lodash');
     assert.equal(result.code, 2);
