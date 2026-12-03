@@ -56,6 +56,11 @@
 - Fixed: a report longer than GitHub allows for a comment (65,536 characters)
   made the Action post nothing. Markdown reports now shorten themselves to fit,
   with fewer details and then one line per upgrade, and say so at the top. (#85)
+- `shadow-upgrade doctor` checks that a project and its Node can record and
+  replay: the Node version (import recording, the replay sandbox), package.json
+  and its lockfile, the recordings folder, recordings of packages that are no
+  longer dependencies, and git for `review`. It exits with 1 when something
+  would stop shadow-upgrade from working.
 
 ## 0.10.2 (2026-12-01)
 
