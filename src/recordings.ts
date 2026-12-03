@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { RECORDINGS_DIR } from './recorder/store';
 import { RECORDING_FORMAT, type CallRecord, type SessionMeta } from './types';
+import { compareVersions } from './versions';
 
 export interface RecordedVersion {
   pkg: string;
@@ -116,7 +117,7 @@ export function listRecorded(root: string): RecordedVersion[] {
     }
     result.push({ ...parsed, dir, sessions: files.length, calls, replayable, newer });
   }
-  return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || a.version.localeCompare(b.version, undefined, { numeric: true }));
+  return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || compareVersions(a.version, b.version));
 }
 
 /**
