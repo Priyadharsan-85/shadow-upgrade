@@ -25,6 +25,12 @@ the built-in `node:test` runner. Run one file with
   caused by the version change, it must not report it as a change.
 - **Every behaviour change needs a test.** The fixture libraries in
   `test/fixtures/` are a good place to add a new kind of silent change.
+- **Formats are a promise.** The recording format and the JSON report are
+  stable under semver (see the *Stability* sections of
+  [docs/recording-format.md](docs/recording-format.md#stability) and
+  [docs/json-report.md](docs/json-report.md#stability)). Add fields; do not
+  remove or rename them. Tests fail when a field the code writes is missing from
+  those pages, and when a public export of the package disappears.
 
 ## Good first contributions
 

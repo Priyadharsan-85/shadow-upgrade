@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findPackageRoot, owningPackage, packageNameOf, readPackageJson } from '../pkg';
 import { createRedactor } from '../redact';
-import type { SessionMeta } from '../types';
+import { RECORDING_FORMAT, type SessionMeta } from '../types';
 import { loadConfig, type RecorderConfig } from './config';
 import { newSessionId, RecordingStore } from './store';
 import { Recorder } from './wrap';
@@ -129,7 +129,7 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
       recorders.set(key, recorder);
       const resolved = Intl.DateTimeFormat().resolvedOptions();
       const meta: SessionMeta = {
-        v: 1,
+        v: RECORDING_FORMAT,
         session,
         pkg: name,
         version,

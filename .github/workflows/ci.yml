@@ -83,6 +83,23 @@ jobs:
           grep -F '`src/durations.js:8`' "$REPORT"
           grep -F '| 5 | 3 | 2 | 0 | 0 |' "$REPORT"
 
+      - name: Check the JSON report
+        env:
+          JSON_REPORT: ${{ steps.lenient.outputs.json-report }}
+        run: |
+          node -e '
+            const report = JSON.parse(require("fs").readFileSync(process.env.JSON_REPORT, "utf8"));
+            const assert = require("assert");
+            assert.strictEqual(report.schemaVersion, 1);
+            assert.strictEqual(report.results.length, 1);
+            assert.strictEqual(report.results[0].pkg, "ms");
+            assert.strictEqual(report.results[0].verdict, "breaking");
+            const totals = report.results[0].totals;
+            assert.strictEqual(totals.compared, 5);
+            assert.strictEqual(totals.changed + totals.minor, 2);
+            console.log("JSON report ok:", report.results[0].pkg, report.results[0].verdict);
+          '
+
       - name: Run the action again (reuses those recordings, default fail-on breaking)
         id: strict
         continue-on-error: true

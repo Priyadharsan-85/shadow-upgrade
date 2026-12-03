@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { RecordingStore, versionDir } from '../src/recorder/store';
-import { listRecorded, loadRecordings, parseVersionFolder, recordedVersions } from '../src/recordings';
+import { listRecorded, loadRecordings, matchesSpec, newerFormatWarning, parsePackageSpec, parseVersionFolder, recordedVersions } from '../src/recordings';
 import type { CallRecord } from '../src/types';
 
 const record = (session: string, id: number, version = '2.0.0', replayable = true): CallRecord => ({
@@ -38,6 +38,17 @@ describe('recordings', () => {
     assert.equal(parseVersionFolder('no-version'), undefined);
   });
 
+  it('parses package specs, scoped or not, with or without a version', () => {
+    assert.deepEqual(parsePackageSpec('dayjs'), { pkg: 'dayjs' });
+    assert.deepEqual(parsePackageSpec('dayjs@1.11.0'), { pkg: 'dayjs', version: '1.11.0' });
+    assert.deepEqual(parsePackageSpec('@acme/dates'), { pkg: '@acme/dates' });
+    assert.deepEqual(parsePackageSpec('@acme/dates@2.0.0-rc.1'), { pkg: '@acme/dates', version: '2.0.0-rc.1' });
+    assert.deepEqual(parsePackageSpec('dayjs@'), { pkg: 'dayjs' });
+    assert.equal(matchesSpec({ pkg: 'dayjs', version: '1.0.0' }, { pkg: 'dayjs' }), true);
+    assert.equal(matchesSpec({ pkg: 'dayjs', version: '1.0.0' }, { pkg: 'dayjs', version: '2.0.0' }), false);
+    assert.equal(matchesSpec({ pkg: 'dayjs-ext', version: '1.0.0' }, { pkg: 'dayjs' }), false);
+  });
+
   it('lists and loads sessions in call order', () => {
     const a = new RecordingStore(root, 'a');
     const b = new RecordingStore(root, 'b');
@@ -51,10 +62,10 @@ describe('recordings', () => {
     fs.appendFileSync(path.join(versionDir(root, '@acme/dates', '2.0.0'), 'a.jsonl'), '{"truncated\n');
 
     assert.deepEqual(
-      listRecorded(root).map(({ pkg, version, sessions, calls, replayable }) => ({ pkg, version, sessions, calls, replayable })),
+      listRecorded(root).map(({ pkg, version, sessions, calls, replayable, newer }) => ({ pkg, version, sessions, calls, replayable, newer })),
       [
-        { pkg: '@acme/dates', version: '1.0.0', sessions: 1, calls: 1, replayable: 1 },
-        { pkg: '@acme/dates', version: '2.0.0', sessions: 2, calls: 3, replayable: 2 },
+        { pkg: '@acme/dates', version: '1.0.0', sessions: 1, calls: 1, replayable: 1, newer: 0 },
+        { pkg: '@acme/dates', version: '2.0.0', sessions: 2, calls: 3, replayable: 2, newer: 0 },
       ],
     );
     assert.deepEqual(recordedVersions(root, '@acme/dates'), ['1.0.0', '2.0.0']);
@@ -70,5 +81,28 @@ describe('recordings', () => {
 
     assert.equal(loadRecordings(root, '@acme/dates', '1.0.0')?.records.length, 1);
     assert.equal(loadRecordings(root, 'missing'), undefined);
+  });
+
+  it('counts records in a newer format apart from unreadable lines', () => {
+    const store = new RecordingStore(root, 'a');
+    store.add(record('a', 1));
+    store.flush();
+    const file = path.join(versionDir(root, '@acme/dates', '2.0.0'), 'a.jsonl');
+    const future = (id: number, v: number) => JSON.stringify({ ...record('a', id), v });
+    fs.appendFileSync(file, `${future(2, 2)}\n${future(3, 2)}\n${future(4, 3)}\n{"v":0}\n`);
+
+    const loaded = loadRecordings(root, '@acme/dates');
+    assert.ok(loaded);
+    assert.deepEqual(loaded.records.map((r) => r.id), [1]);
+    assert.deepEqual(loaded.newer, { 2: 2, 3: 1 });
+    assert.equal(loaded.malformed, 1, 'v: 0 is not a newer format');
+  });
+
+  it('describes newer formats in one warning', () => {
+    assert.equal(newerFormatWarning({}), undefined);
+    const warning = newerFormatWarning({ 3: 1, 2: 2 });
+    assert.ok(warning);
+    assert.match(warning, /^3 record\(s\) use recording format v2, v3, which this version of shadow-upgrade \(format v1\) does not read/);
+    assert.match(warning, /Upgrade shadow-upgrade/);
   });
 });

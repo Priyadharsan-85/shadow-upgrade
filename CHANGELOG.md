@@ -18,6 +18,22 @@
 - A guide to [recording real traffic](docs/production.md), with every
   `SHADOW_*` variable for preloading with `NODE_OPTIONS`, and a Status section
   in the README saying what is ready before 1.0 (#80). (#81)
+- Records written in a newer recording format are no longer counted as lines
+  that could not be read: `check` says which format they use and that
+  shadow-upgrade needs upgrading to read them, and stops with that message
+  when no record can be read.
+- The JSON report starts with `schemaVersion` (1) and the shadow-upgrade
+  version that wrote it, in `check` and `review`. Every field is documented in
+  [docs/json-report.md](docs/json-report.md), and the recording format and the
+  report now say what stays stable under semver: fields can be added, and
+  removing or changing one needs a new major version (#80).
+- `stats <package>` lists one package's recorded versions, and `stats --json`
+  prints the list for scripts. `clean <package>` and `clean <package>@<version>`
+  delete only those recordings, for after an upgrade is merged.
+- `check --json-output <file>` and `review --json-output <file>` write the JSON
+  report as well as the report in `--format`, and the GitHub Action exposes it as the `json-report` output, so later
+  steps can act on the verdicts (label a pull request, post to chat) without
+  replaying again.
 
 ## 0.10.2 (2026-12-01)
 

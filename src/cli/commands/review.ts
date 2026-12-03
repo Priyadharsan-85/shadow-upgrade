@@ -2,8 +2,9 @@ import { explainReport } from '../../explain';
 import { analyze, type AnalyzeOptions, type Report } from '../../analyze';
 import { detectDependencyChanges, type DependencyChange } from '../../deps';
 import { listRecorded } from '../../recordings';
-import { COMMENT_MARKER, inlineCode, PROJECT_URL, renderJson, renderMarkdown, renderText } from '../../report';
+import { COMMENT_MARKER, inlineCode, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
+import { toolVersion } from '../../version';
 
 export const REVIEW_HELP = `Usage: shadow-upgrade review --base <revision> [options]
 
@@ -18,6 +19,7 @@ Options:
       --dir <folder>        Recordings folder (default: .shadow)
       --format <format>     markdown (default), text or json
       --output <file>       Write the report to a file
+      --json-output <file>  Also write the JSON report to a file, whatever --format is
       --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
                             "changed" also fails when an upgrade could not be verified
       --timeout <seconds>   Limit per replay process (default: 120)
@@ -80,6 +82,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     dir: { type: 'string' },
     format: { type: 'string' },
     output: { type: 'string' },
+    'json-output': { type: 'string' },
     'fail-on': { type: 'string' },
     timeout: { type: 'string' },
     'cache-dir': { type: 'string' },
@@ -129,7 +132,7 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
   const reports = checked.flatMap((item) => (item.report ? [item.report] : []));
   let rendered: string;
   if (format === 'markdown') rendered = combineMarkdown(checked, unrecorded);
-  else if (format === 'json') rendered = `${JSON.stringify({ changes, unrecorded, results: checked.map((item) => (item.report ? JSON.parse(renderJson(item.report)) : { ...item.change, error: item.error })) }, null, 2)}\n`;
+  else if (format === 'json') rendered = renderReviewJson(changes, unrecorded, checked);
   else rendered = reports.map((report) => renderText(report, { color: ctx.color })).join('\n') || 'No upgraded dependency has recordings.\n';
 
   if (values.output) {
@@ -137,6 +140,11 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
     ctx.stderr(`shadow-upgrade: report written to ${file}\n`);
   } else {
     ctx.stdout(rendered);
+  }
+  if (values['json-output']) {
+    const json = format === 'json' ? rendered : renderReviewJson(changes, unrecorded, checked);
+    const file = writeFile(ctx.cwd, values['json-output'], json);
+    ctx.stderr(`shadow-upgrade: JSON report written to ${file}\n`);
   }
   for (const item of checked) {
     const subject = `${item.change.name} ${item.change.from} → ${item.change.to}`;
@@ -146,4 +154,11 @@ export async function reviewCommand(argv: string[], ctx: CliContext, deps: Revie
   // A check that failed to run is as unverified as an "unknown" verdict.
   const failed = checked.some((item) => shouldFail(item.report?.verdict ?? 'unknown', failOn));
   return failed ? 1 : 0;
+}
+
+/** `review --format json`: documented in docs/json-report.md. */
+function renderReviewJson(changes: DependencyChange[], unrecorded: DependencyChange[], checked: Checked[]): string {
+  const results = checked.map((item) => (item.report ? JSON.parse(renderJson(item.report)) : { ...item.change, error: item.error }));
+  const output = { schemaVersion: REPORT_SCHEMA_VERSION, tool: { name: 'shadow-upgrade', version: toolVersion() }, changes, unrecorded, results };
+  return `${JSON.stringify(output, null, 2)}\n`;
 }

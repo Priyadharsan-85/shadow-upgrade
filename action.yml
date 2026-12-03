@@ -39,6 +39,9 @@ outputs:
   report:
     description: Path of the Markdown report.
     value: ${{ steps.review.outputs.report }}
+  json-report:
+    description: Path of the JSON report (fields in docs/json-report.md), for later steps.
+    value: ${{ steps.review.outputs.json-report }}
   exit-code:
     description: 0 = ok, 1 = the fail-on threshold was reached, 2 = error.
     value: ${{ steps.review.outputs.exit-code }}
@@ -97,12 +100,14 @@ runs:
         CLI: ${{ github.action_path }}/dist/cli/index.js
       run: |
         report="$RUNNER_TEMP/shadow-upgrade-report.md"
+        json_report="$RUNNER_TEMP/shadow-upgrade-report.json"
         set +e
-        node "$CLI" review --base "$BASE" --dir "$RECORDINGS" --fail-on "$FAIL_ON" --output "$report"
+        node "$CLI" review --base "$BASE" --dir "$RECORDINGS" --fail-on "$FAIL_ON" --output "$report" --json-output "$json_report"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         echo "report=$report" >> "$GITHUB_OUTPUT"
+        if [ -f "$json_report" ]; then echo "json-report=$json_report" >> "$GITHUB_OUTPUT"; fi
         if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
 
     - name: Comment on the pull request

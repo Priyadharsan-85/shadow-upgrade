@@ -17,6 +17,7 @@ Options:
       --dir <folder>        Recordings folder (default: .shadow)
       --format <format>     text, markdown or json (default: text)
       --output <file>       Write the report to a file (a text summary is still printed)
+      --json-output <file>  Also write the JSON report to a file, whatever --format is
       --calls               Include every call in JSON output, with what it
                             returned or threw on each version
       --fail-on <level>     Exit with code 1 on "breaking" (default), "changed" or "never".
@@ -41,6 +42,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     dir: { type: 'string' },
     format: { type: 'string' },
     output: { type: 'string' },
+    'json-output': { type: 'string' },
     calls: { type: 'boolean' },
     'fail-on': { type: 'string' },
     timeout: { type: 'string' },
@@ -88,6 +90,11 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     ctx.stderr(`shadow-upgrade: report written to ${file}\n`);
   } else {
     ctx.stdout(format === 'text' ? text : rendered);
+  }
+  if (values['json-output']) {
+    const json = format === 'json' ? rendered : renderJson(report, { includeCalls: values.calls });
+    const file = writeFile(ctx.cwd, values['json-output'], json);
+    ctx.stderr(`shadow-upgrade: JSON report written to ${file}\n`);
   }
   if (report.verdict === 'unknown') ctx.stderr(unverifiedWarning(`${pkg} ${report.from.version} → ${report.to.version}`, unknownReason(report), ctx.env));
   return shouldFail(report.verdict, failOn) ? 1 : 0;

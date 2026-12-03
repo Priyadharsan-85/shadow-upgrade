@@ -173,6 +173,9 @@ You get the report shown at the top of this page.
   `dependencies` in `package.json`).
 - **Commit recordings** (`.shadow/`) if you want CI to use them, or let the
   GitHub Action record on the base branch for you.
+- **After an upgrade is merged,** record again so the new version becomes the
+  baseline, then drop the old recordings with `clean dayjs@1.11.10` (or
+  `clean dayjs` before recording, to start over).
 - **Custom sensitive fields:** `--redact-keys aadhaar,pan`.
 - **Recording a real server?** Read [Recording real traffic](docs/production.md)
   first: what to record, sample rates from measured costs, and preloading with
@@ -259,8 +262,25 @@ jobs:
 | `comment` | `true` | Post or update one pull request comment with the report. |
 | `github-token` | `github.token` | Token used to comment. |
 
-Outputs: `report` (path of the Markdown report) and `exit-code` (`0` ok, `1`
-fail-on reached, `2` error).
+Outputs: `report` (path of the Markdown report), `json-report` (path of the
+[JSON report](docs/json-report.md)) and `exit-code` (`0` ok, `1` fail-on
+reached, `2` error). For example, to label pull requests with a breaking change:
+
+```yaml
+      - uses: Priyadharsan-85/shadow-upgrade@v0
+        id: shadow
+        with:
+          fail-on: never
+      - name: Label breaking upgrades # needs permissions: pull-requests: write
+        env:
+          JSON_REPORT: ${{ steps.shadow.outputs.json-report }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if jq -e 'any(.results[]; .verdict == "breaking")' "$JSON_REPORT"; then
+            gh pr edit "$PR" --add-label breaking-upgrade
+          fi
+```
 
 <details>
 <summary><b>What the pull request comment looks like</b> (real report from the demo)</summary>
@@ -339,11 +359,16 @@ easydate(1796083200000).add(2).format()
 | `record -- <command>` | Runs the command with the recorder preloaded |
 | `check <pkg> --to <version>` | Replays the recorded calls on the recorded and target versions |
 | `review --base <revision>` | Checks every upgraded dependency between two revisions (CI) |
-| `stats` | Lists recorded packages and call counts |
-| `clean` | Deletes recordings |
+| `stats [<package>]` | Lists recorded packages and call counts (`--json` for scripts) |
+| `clean [<package>[@<version>]]` | Deletes all recordings, or those of one package or version |
 
 Exit codes: `0` ok, `1` the `--fail-on` level was reached, `2` usage or runtime
 error. Run `shadow-upgrade <command> --help` for every option.
+
+`check` and `review` print a report for people (`--format text` or
+`markdown`) and can write one for scripts at the same time with
+`--json-output <file>`; its fields are listed in
+[docs/json-report.md](docs/json-report.md).
 
 When no recorded call can be compared on both versions (every call is unstable
 or not replayed), the verdict is **unknown**: the upgrade was not verified.
@@ -407,8 +432,11 @@ shadow-upgrade is **usable today, before 1.0**. What that means in practice:
 - **Not proven yet:** how often it finds real problems in real upgrades, and
   how often it is wrong. That is what the [upgrade study](docs/study.md) will
   measure.
-- **May still change before 1.0:** the recording format and the JSON report
-  fields. Release notes call out any change.
+- **Stable to build on:** the [recording format](docs/recording-format.md#stability)
+  (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
+  1). Fields can be added; removing or changing one needs a new major version.
+- **May still change before 1.0:** command-line flags and the wording of
+  reports. Release notes call out any change.
 
 What remains for 1.0 is tracked in
 [#80](https://github.com/Priyadharsan-85/shadow-upgrade/issues/80).
@@ -434,6 +462,7 @@ What remains for 1.0 is tracked in
 | --- | --- |
 | [How it works](docs/how-it-works.md) | Contributors: one call followed from recording to report |
 | [Recording format](docs/recording-format.md) | Tool authors: the v1 `.jsonl` format |
+| [JSON report](docs/json-report.md) | Tool authors: every field of `--format json` |
 | [Recording real traffic](docs/production.md) | Operators: recording staging or production servers safely |
 | [Troubleshooting](docs/troubleshooting.md) | Nothing recorded, unstable or skipped calls, CI problems |
 | [Performance](docs/performance.md) | What recording costs per call, and how to record real traffic |

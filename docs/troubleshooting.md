@@ -55,6 +55,22 @@ command from your project root, or name the packages with `--packages`.
 `check` looks in `.shadow` in the current folder. Record first, run `check` from
 the same folder, or point to the recordings with `--dir`.
 
+### `N record(s) use recording format v2, which this version of shadow-upgrade (format v1) does not read`
+
+The recordings were made by a newer shadow-upgrade than the one running the
+check (for example, `record` ran through `npx shadow-upgrade@latest` and
+`check` through an older version pinned in `package.json`). Those records are
+ignored. Run both commands with the same version, or upgrade the one that
+checks. When every record is newer, the check stops with this message instead
+of reporting nothing.
+
+### `N recording line(s) could not be read and were ignored`
+
+A process was killed while it was writing (a crash, `kill -9`, an out-of-memory
+kill), so the last line of a file is cut off. The rest of the recording is
+used. Nothing needs to be done, unless the count is large: then a process is
+being killed often while recording.
+
 ### Many calls are `unstable`
 
 A call is unstable when two runs of the **old** version disagree, or when the
@@ -108,7 +124,8 @@ The base revision is not in the clone. In GitHub Actions, check out with
 ### An upgrade is listed under "no recordings"
 
 `review` found the upgrade but there are no recordings for that package in
-`.shadow` (or `--dir`). Commit recordings made with `record`, or let the Action
+`.shadow` (or `--dir`). `shadow-upgrade stats <package>` shows what is
+recorded for it. Commit recordings made with `record`, or let the Action
 record on the base branch.
 
 ### The check failed, but nothing changed

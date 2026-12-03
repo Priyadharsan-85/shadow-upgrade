@@ -138,15 +138,31 @@ describe('review', () => {
   it('writes JSON with the upgrades, the unrecorded ones and each result', async () => {
     const result = await run(['--format', 'json'], { dayjs: 'review', ms: new Error('install failed') });
     const json = JSON.parse(result.stdout) as {
+      schemaVersion: number;
+      tool: { name: string };
       changes: { name: string }[];
       unrecorded: { name: string }[];
       results: { pkg?: string; verdict?: string; name?: string; error?: string }[];
     };
+    assert.deepEqual(Object.keys(json).slice(0, 2), ['schemaVersion', 'tool']);
+    assert.equal(json.schemaVersion, 1);
+    assert.equal(json.tool.name, 'shadow-upgrade');
     assert.deepEqual(json.changes.map((change) => change.name), ['dayjs', 'lodash', 'ms']);
     assert.deepEqual(json.unrecorded.map((change) => change.name), ['lodash']);
     assert.equal(json.results[0]?.pkg, 'dayjs');
     assert.equal(json.results[0]?.verdict, 'review');
     assert.deepEqual(json.results[1], { name: 'ms', from: '2.0.0', to: '2.1.3', error: 'install failed' });
+  });
+
+  it('writes the JSON report next to the Markdown one with --json-output', async () => {
+    const result = await run(['--output', 'out/report.md', '--json-output', 'out/report.json'], { dayjs: 'review', ms: 'safe' });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(fs.readFileSync(path.join(repo, 'out', 'report.md'), 'utf8'), /## Shadow Upgrade/);
+    const json = JSON.parse(fs.readFileSync(path.join(repo, 'out', 'report.json'), 'utf8')) as { schemaVersion: number; results: { pkg: string; verdict: string }[] };
+    assert.equal(json.schemaVersion, 1);
+    assert.deepEqual(json.results.map((item) => `${item.pkg}:${item.verdict}`), ['dayjs:review', 'ms:safe']);
+    assert.match(result.stderr, /JSON report written to .*report\.json/);
   });
 
   it('replays sandboxed unless --no-sandbox is given', async () => {

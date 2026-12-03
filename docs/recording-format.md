@@ -35,13 +35,21 @@ other tools.
 
 | Field | Meaning |
 | --- | --- |
+| `v` | Recording format version: `1` |
 | `id` | Increases in call order within a session |
+| `session` | The recording session (one per recorded process); matches the file name |
+| `pkg` | Package name, e.g. `dayjs` or `@scope/name` |
+| `version` | Installed version of the package when the call was recorded |
 | `target` | `export`: `require(module)` followed by `path`. `result`: the object returned by call `parent`, followed by `path` |
 | `args` | Encoded arguments (see below) |
+| `construct` | `true` when the function was called with `new` |
+| `async` | `true` when the call returned a promise the recorder waited for; `outcome` is how it settled |
 | `outcome` | `return` (value), `throw` (error), `handle` (a library object, with class name and an informational `snapshot`) or `skipped` |
-| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested more than three levels inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for); `reason` explains |
+| `replayable` | `false` when the call cannot be replayed faithfully (a promise argument that had not settled when the call finished, a function nested more than three levels inside an argument, a callback called more than 1000 times, returning a function, or returning a promise the library did not wait for) |
+| `reason` | Present when `replayable` is `false`: why, for people |
 | `exact` | `false` when arguments were redacted or truncated |
 | `callsite` | First stack frame in application code, relative to the working folder |
+| `time` | When the call was made, in epoch milliseconds |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
 | `callbacks` | Present when an argument is a callback (see below) |
 
@@ -128,6 +136,7 @@ else is an object with a `$t` tag:
 | `undefined` | `{ "$t": "undefined" }` |
 | `number` | `{ "$t": "number", "v": "NaN" }` (also `Infinity`, `-Infinity`, `-0`) |
 | `bigint` | `{ "$t": "bigint", "v": "10" }` |
+| `symbol` | `{ "$t": "symbol", "v": "id" }`: the description; replay passes a new symbol with it |
 | `date` | `{ "$t": "date", "v": 0 }` (`null` for an invalid date) |
 | `regexp` | `{ "$t": "regexp", "source": "a+", "flags": "g" }` |
 | `error` | `{ "$t": "error", "name": "TypeError", "message": "...", "code": "E_X" }` |
@@ -159,10 +168,38 @@ else is an object with a `$t` tag:
 }
 ```
 
+| Field | Meaning |
+| --- | --- |
+| `v` | Recording format version: `1` |
+| `session` | The session the records next to it belong to |
+| `pkg`, `version` | The package and version recorded |
+| `node`, `platform` | `process.version` and `process.platform` of the recorded process |
+| `timeZone`, `locale` | The time zone and locale of the recorded process |
+| `startedAt` | When the session started, in epoch milliseconds |
+| `redaction` | Optional: `enabled`, and the `extraKeys` redacted besides the built-in ones |
+| `sample` | Optional: the share of top-level calls recorded, when recorded with `--sample` |
+
 Replay uses `timeZone` as `TZ` and applies the same redaction to results, so
 recorded and replayed values are comparable.
 
-`sample` (optional) is present when the session was recorded with
-`--sample`: the share of top-level calls that was recorded. Sampling is
-decided at the first call of a chain, so every recorded call on a returned
-object has its parent in the same file.
+Sampling is decided at the first call of a chain, so every recorded call on a
+returned object has its parent in the same file.
+
+## Stability
+
+The recording format follows [semantic versioning](https://semver.org)
+together with the package, so recordings committed today keep working:
+
+- **Every 1.x release reads v1 recordings.** The name, type and meaning of each
+  field and value tag on this page do not change while `v` is `1`.
+- **New optional fields and value tags can appear in a minor release.** An
+  older shadow-upgrade that meets a value it does not know treats the call as
+  unstable or not replayed; it never reports a change because of it (the same
+  rule that made `read` safe to add in 0.3.0).
+- **A change that older versions would misread raises `v`** and is released as
+  a new major version. A shadow-upgrade that finds records with a higher `v`
+  ignores them and says to upgrade, instead of guessing.
+- Text meant for people (`reason`) can be reworded in any release.
+
+The [JSON report](json-report.md#stability) follows the same rules with its
+own `schemaVersion`.

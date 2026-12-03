@@ -144,6 +144,21 @@ describe('analyze', () => {
   it('fails clearly when nothing was recorded', async () => {
     await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' } }), AnalyzeError);
   });
+
+  it('fails clearly when every record uses a newer recording format', async () => {
+    const future = tempDir('analyze-future');
+    try {
+      const store = new RecordingStore(future, 's');
+      store.add({ ...report.verdicts[0]!.record, v: 2 } as unknown as CallRecord);
+      store.flush();
+      await assert.rejects(
+        analyze({ pkg: 'easydate', dir: future, from: { kind: 'dir', path: fixture('easydate-2') }, to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache } }),
+        (error: Error) => error instanceof AnalyzeError && /recording format v2/.test(error.message) && /Upgrade shadow-upgrade/.test(error.message),
+      );
+    } finally {
+      removeDir(future);
+    }
+  });
 });
 
 describe('labels and descriptions', () => {

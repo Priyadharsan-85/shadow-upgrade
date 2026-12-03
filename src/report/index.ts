@@ -1,4 +1,4 @@
-export { renderJson } from './json';
+export { REPORT_SCHEMA_VERSION, renderJson } from './json';
 export type { JsonOptions } from './json';
 export { COMMENT_MARKER, inlineCode, PROJECT_URL, renderMarkdown } from './markdown';
 export type { MarkdownOptions } from './markdown';

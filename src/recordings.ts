@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RECORDINGS_DIR } from './recorder/store';
-import type { CallRecord, SessionMeta } from './types';
+import { RECORDING_FORMAT, type CallRecord, type SessionMeta } from './types';
 
 export interface RecordedVersion {
   pkg: string;
@@ -10,6 +10,8 @@ export interface RecordedVersion {
   sessions: number;
   calls: number;
   replayable: number;
+  /** Records in a newer recording format, not counted in `calls`. */
+  newer: number;
 }
 
 export interface LoadedRecordings {
@@ -19,7 +21,14 @@ export interface LoadedRecordings {
   metas: Map<string, SessionMeta>;
   /** Lines that could not be parsed (e.g. a process killed mid-write). */
   malformed: number;
+  /**
+   * Records written in a newer recording format than this version reads, by
+   * format version (`{ 2: 14 }`). They are left out of `records`.
+   */
+  newer: Record<number, number>;
 }
+
+export { RECORDING_FORMAT };
 
 function readLines(file: string): string[] {
   return fs
@@ -28,19 +37,34 @@ function readLines(file: string): string[] {
     .filter((line) => line.trim() !== '');
 }
 
-function parseRecords(file: string): { records: CallRecord[]; malformed: number } {
+interface ParsedFile {
+  records: CallRecord[];
+  malformed: number;
+  newer: Record<number, number>;
+}
+
+function parseRecords(file: string): ParsedFile {
   const records: CallRecord[] = [];
+  const newer: Record<number, number> = {};
   let malformed = 0;
   for (const line of readLines(file)) {
+    let record: CallRecord;
     try {
-      const record = JSON.parse(line) as CallRecord;
-      if (record && record.v === 1 && typeof record.id === 'number' && typeof record.session === 'string') records.push(record);
-      else malformed++;
+      record = JSON.parse(line) as CallRecord;
     } catch {
+      malformed++;
+      continue;
+    }
+    const format = (record as { v?: unknown } | null)?.v;
+    if (typeof format === 'number' && Number.isInteger(format) && format > RECORDING_FORMAT) {
+      newer[format] = (newer[format] ?? 0) + 1;
+    } else if (record && record.v === RECORDING_FORMAT && typeof record.id === 'number' && typeof record.session === 'string') {
+      records.push(record);
+    } else {
       malformed++;
     }
   }
-  return { records, malformed };
+  return { records, malformed, newer };
 }
 
 /** Splits `@scope+name@1.2.3` into its package name and version. */
@@ -50,6 +74,22 @@ export function parseVersionFolder(folder: string): { pkg: string; version: stri
   const version = folder.slice(at + 1);
   const pkg = folder.slice(0, at).replace('+', '/');
   return version ? { pkg, version } : undefined;
+}
+
+/**
+ * Splits what a user typed to name recordings: `dayjs`, `dayjs@1.11.0`,
+ * `@scope/name` or `@scope/name@1.0.0`.
+ */
+export function parsePackageSpec(spec: string): { pkg: string; version?: string } {
+  const at = spec.indexOf('@', spec.startsWith('@') ? 1 : 0);
+  if (at <= 0) return { pkg: spec };
+  const version = spec.slice(at + 1);
+  return version ? { pkg: spec.slice(0, at), version } : { pkg: spec.slice(0, at) };
+}
+
+/** Whether a recorded version is named by a spec from `parsePackageSpec`. */
+export function matchesSpec(entry: { pkg: string; version: string }, spec: { pkg: string; version?: string }): boolean {
+  return entry.pkg === spec.pkg && (spec.version === undefined || entry.version === spec.version);
 }
 
 /** Lists every recorded package version under a recordings root. */
@@ -65,13 +105,16 @@ export function listRecorded(root: string): RecordedVersion[] {
     const files = fs.readdirSync(dir).filter((file) => file.endsWith('.jsonl'));
     let calls = 0;
     let replayable = 0;
+    let newer = 0;
     for (const file of files) {
-      for (const record of parseRecords(path.join(dir, file)).records) {
+      const parsedFile = parseRecords(path.join(dir, file));
+      for (const record of parsedFile.records) {
         calls++;
         if (record.replayable) replayable++;
       }
+      for (const count of Object.values(parsedFile.newer)) newer += count;
     }
-    result.push({ ...parsed, dir, sessions: files.length, calls, replayable });
+    result.push({ ...parsed, dir, sessions: files.length, calls, replayable, newer });
   }
   return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || a.version.localeCompare(b.version, undefined, { numeric: true }));
 }
@@ -87,6 +130,7 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
 
   const records: CallRecord[] = [];
   const metas = new Map<string, SessionMeta>();
+  const newer: Record<number, number> = {};
   let malformed = 0;
   for (const file of fs.readdirSync(chosen.dir).sort()) {
     const full = path.join(chosen.dir, file);
@@ -94,6 +138,7 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
       const parsed = parseRecords(full);
       records.push(...parsed.records);
       malformed += parsed.malformed;
+      for (const [format, count] of Object.entries(parsed.newer)) newer[Number(format)] = (newer[Number(format)] ?? 0) + count;
     } else if (file.endsWith('.meta.json')) {
       try {
         const meta = JSON.parse(fs.readFileSync(full, 'utf8')) as SessionMeta;
@@ -105,7 +150,21 @@ export function loadRecordings(root: string, pkg: string, version?: string): Loa
   }
   // Ids grow in call order within a session, so parents always come before the calls that use them.
   records.sort((a, b) => (a.session === b.session ? a.id - b.id : a.session < b.session ? -1 : 1));
-  return { pkg, version: chosen.version, records, metas, malformed };
+  return { pkg, version: chosen.version, records, metas, malformed, newer };
+}
+
+/**
+ * "14 records use recording format v2, which ..." for records this version
+ * cannot read, or undefined when there are none.
+ */
+export function newerFormatWarning(newer: Record<number, number>): string | undefined {
+  const formats = Object.keys(newer)
+    .map(Number)
+    .sort((a, b) => a - b);
+  if (formats.length === 0) return undefined;
+  const count = formats.reduce((sum, format) => sum + (newer[format] ?? 0), 0);
+  const names = formats.map((format) => `v${format}`).join(', ');
+  return `${count} record(s) use recording format ${names}, which this version of shadow-upgrade (format v${RECORDING_FORMAT}) does not read; they were ignored. Upgrade shadow-upgrade to check them.`;
 }
 
 export function recordedVersions(root: string, pkg: string): string[] {
