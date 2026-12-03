@@ -18,6 +18,10 @@
 - A guide to [recording real traffic](docs/production.md), with every
   `SHADOW_*` variable for preloading with `NODE_OPTIONS`, and a Status section
   in the README saying what is ready before 1.0 (#80). (#81)
+- Records written in a newer recording format are no longer counted as lines
+  that could not be read: `check` says which format they use and that
+  shadow-upgrade needs upgrading to read them, and stops with that message
+  when no record can be read.
 
 ## 0.10.2 (2026-12-01)
 
