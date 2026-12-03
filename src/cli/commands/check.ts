@@ -1,6 +1,6 @@
 import { explainReport } from '../../explain';
 import { analyze } from '../../analyze';
-import { renderJson, renderMarkdown, renderText } from '../../report';
+import { fitMarkdown, renderJson, renderMarkdown, renderText } from '../../report';
 import { EXPLAIN_FLAGS, EXPLAIN_HELP, parseFailOn, parseFlags, parseFormat, parsePositiveInt, parseExplain, recordingsDir, shouldFail, sourceFromFlags, unknownReason, unverifiedWarning, UsageError, writeFile, type CliContext } from '../context';
 
 export const CHECK_HELP = `Usage: shadow-upgrade check <package> --to <version> [options]
@@ -86,7 +86,7 @@ export async function checkCommand(argv: string[], ctx: CliContext): Promise<num
     await explainReport(report, explain);
   }
   const text = renderText(report, { color: ctx.color });
-  const rendered = format === 'json' ? renderJson(report, { includeCalls: values.calls }) : format === 'markdown' ? renderMarkdown(report) : renderText(report);
+  const rendered = format === 'json' ? renderJson(report, { includeCalls: values.calls }) : format === 'markdown' ? fitMarkdown((options) => renderMarkdown(report, options), 'Run `shadow-upgrade check` with `--format text` or `--format json` for the full report.') : renderText(report);
   if (values.output) {
     const file = writeFile(ctx.cwd, values.output, rendered);
     ctx.stdout(text);
