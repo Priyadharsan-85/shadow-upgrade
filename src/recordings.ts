@@ -120,6 +120,43 @@ export function listRecorded(root: string): RecordedVersion[] {
   return result.sort((a, b) => a.pkg.localeCompare(b.pkg) || compareVersions(a.version, b.version));
 }
 
+/** One recorded process for one package version: its records and metadata files. */
+export interface RecordedSession {
+  pkg: string;
+  version: string;
+  session: string;
+  /** The `.jsonl` and `.meta.json` files of the session that exist. */
+  files: string[];
+  /** When the session started: `startedAt` from its metadata, else the records file's modification time. */
+  startedAt: number;
+  calls: number;
+}
+
+/** Lists every recording session under a recordings root, oldest first. */
+export function listSessions(root: string): RecordedSession[] {
+  const sessions: RecordedSession[] = [];
+  for (const entry of listRecorded(root)) {
+    for (const file of fs.readdirSync(entry.dir).filter((name) => name.endsWith('.jsonl'))) {
+      const session = file.slice(0, -'.jsonl'.length);
+      const records = path.join(entry.dir, file);
+      const meta = path.join(entry.dir, `${session}.meta.json`);
+      let startedAt = fs.statSync(records).mtimeMs;
+      const files = [records];
+      if (fs.existsSync(meta)) {
+        files.push(meta);
+        try {
+          const parsed = JSON.parse(fs.readFileSync(meta, 'utf8')) as Partial<SessionMeta>;
+          if (typeof parsed.startedAt === 'number' && Number.isFinite(parsed.startedAt)) startedAt = parsed.startedAt;
+        } catch {
+          // unreadable metadata: keep the file time
+        }
+      }
+      sessions.push({ pkg: entry.pkg, version: entry.version, session, files, startedAt, calls: parseRecords(records).records.length });
+    }
+  }
+  return sessions.sort((a, b) => a.startedAt - b.startedAt);
+}
+
 /**
  * Loads the recordings of one package. Without `version`, the version with
  * the most recorded calls is used.
