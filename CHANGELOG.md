@@ -7,6 +7,9 @@
 - `doctor` warns when a package's recordings are of a different version than
   the one installed, which would make checks start from a version the project
   no longer runs. (#95)
+- `doctor --json` prints the checks for scripts (`ready` and each check's
+  `status` and `message`, documented in docs/json-report.md), with the same exit
+  code. (#97)
 
 ## 0.11.0 (2026-12-03)
 
