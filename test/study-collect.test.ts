@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { runStudy } from '../src/study';
 import { collectRecordings, projectFolder, validateProjects, type StudyProject } from '../src/study-collect';
 import { fixture, removeDir, repoRoot, tempDir } from './helpers';
 
@@ -67,9 +68,28 @@ describe('collecting the study recordings', () => {
     assert.equal(lines.length, 2);
   });
 
+  it('compares local versions when the projects file names them, all the way to a verdict', async () => {
+    const projectsDir = path.join(work, 'projects');
+    fs.mkdirSync(projectsDir, { recursive: true });
+    fs.cpSync(fixture('easydate-2'), path.join(projectsDir, 'easydate-2'), { recursive: true });
+    fs.cpSync(fixture('easydate-3'), path.join(projectsDir, 'easydate-3'), { recursive: true });
+    const casesFile = path.join(work, 'local-cases.json');
+    const { cases, problems } = collectRecordings(
+      validateProjects([{ name: 'local', repo: origin, commit, package: 'easydate', fromDir: 'easydate-2', toDir: 'easydate-3', test: 'node app.js', install: '' }]),
+      { work, casesFile, cli: CLI, projectsDir },
+    );
+    assert.deepEqual(problems, []);
+    assert.deepEqual(cases, [{ name: 'local', pkg: 'easydate', dir: 'local/.shadow', fromDir: 'projects/easydate-2', toDir: 'projects/easydate-3' }]);
+    const [row] = await runStudy(cases, { base: work, cacheDir: path.join(work, '.cache') });
+    assert.equal(row?.verdict, 'review');
+    assert.deepEqual(row?.changes, ['easydate.format()']);
+  });
+
   it('checks the projects file', () => {
     assert.throws(() => validateProjects({}), /JSON array/);
     assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', to: '1' }]), /Project 1 needs "test"/);
+    assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', test: 't' }]), /exactly one of "to" and "toDir"/);
+    assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', test: 't', to: '2', toDir: 'x' }]), /exactly one of "to" and "toDir"/);
     assert.throws(() => validateProjects([{ repo: 'r', commit: 'main', package: 'p', to: '1', test: 't' }]), /must be a commit hash/);
   });
 
