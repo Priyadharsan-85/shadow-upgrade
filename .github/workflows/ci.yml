@@ -137,3 +137,38 @@ jobs:
           echo "exit-code=$CODE outcome=$OUTCOME"
           test "$CODE" = 1
           test "$OUTCOME" = failure
+
+  study:
+    name: The study container records a project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the study image
+        run: docker build -f study/Dockerfile -t shadow-study .
+      - name: Create a project to record
+        run: |
+          origin="$RUNNER_TEMP/origin"
+          mkdir -p "$origin/node_modules" "$RUNNER_TEMP/study"
+          cp -r test/fixtures/easydate-2 "$origin/node_modules/easydate"
+          cd "$origin"
+          echo '{"name":"shop","private":true,"dependencies":{"easydate":"^2.0.0"}}' > package.json
+          printf "const easydate = require('easydate');\nconsole.log(easydate.format(Date.UTC(2026, 11, 5)));\n" > app.js
+          git init -q -b main
+          git -c user.email=ci@example.com -c user.name=CI -c commit.gpgsign=false commit -q --allow-empty -m init
+          git add -A -f
+          git -c user.email=ci@example.com -c user.name=CI -c commit.gpgsign=false commit -q -m "before the upgrade"
+          printf '[{"name":"shop","repo":"/origin","commit":"%s","package":"easydate","to":"3.0.0","test":"node app.js","install":""}]\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/study/projects.json"
+          chmod -R a+rwX "$RUNNER_TEMP/study"
+      - name: Run the study in the container
+        run: docker run --rm -v "$RUNNER_TEMP/origin:/origin:ro" -v "$RUNNER_TEMP/study:/study" shadow-study
+      - name: Check what the container wrote
+        run: |
+          node -e '
+            const fs = require("fs");
+            const dir = process.env.RUNNER_TEMP + "/study";
+            const cases = JSON.parse(fs.readFileSync(dir + "/cases.json", "utf8"));
+            if (cases.length !== 1 || cases[0].pkg !== "easydate") throw new Error("expected one recorded case: " + JSON.stringify(cases));
+            const results = fs.readFileSync(dir + "/results.md", "utf8");
+            if (!results.includes("| shop |")) throw new Error("the results table has no row for the project: " + results);
+            console.log(results);
+          '
