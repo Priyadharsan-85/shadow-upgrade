@@ -4,25 +4,64 @@ The roadmap goal is to replay many real dependency upgrades from open-source
 projects and report what shadow-upgrade finds: how often an upgrade that passed
 CI still changed behaviour, and how many calls could be compared at all.
 
-This page describes how to run it. `scripts/study.js` does the comparing; the
-recording is done separately, project by project, because it runs each
-project's own code.
+This page describes how to run it. Recording runs each project's install and
+tests, so it happens in a disposable container; comparing replays the
+recordings sandboxed, as `shadow-upgrade check` does.
 
-## 1. Record each project
+## The quick way: the study container
 
-For every project in the study, on the commit **before** its upgrade:
+List the projects in `study/projects.json`, one entry per upgrade, at the
+commit **before** the Dependabot or Renovate pull request:
 
-```bash
-git clone <project> && cd <project>
-git checkout <commit before the Dependabot or Renovate upgrade>
-npm ci --ignore-scripts
-npx shadow-upgrade record -p <upgraded package> -- npm test
+```json
+[
+  {
+    "name": "my-api: dayjs 1.11.10 → 1.11.13",
+    "repo": "https://github.com/acme/my-api.git",
+    "commit": "3f2c1a9e0b7d4c6e8f1a2b3c4d5e6f7a8b9c0d1e",
+    "package": "dayjs",
+    "to": "1.11.13",
+    "test": "npm test"
+  }
+]
 ```
 
-This runs the project's tests on your machine. Do it in a disposable
-environment (a container or a throwaway VM), not on a machine with secrets.
+| Field | Meaning |
+| --- | --- |
+| `name` | Label in the results (defaults to `<repository>: <package>`) |
+| `repo` | Anything `git clone` accepts |
+| `commit` | The full or short hash of the commit before the upgrade |
+| `package`, `to` | The upgraded package and the version it was upgraded to |
+| `test` | The command that runs the tests; `&&` works |
+| `install` | The install command (default `npm ci --ignore-scripts`; `""` to skip) |
 
-## 2. Describe the cases
+Then build and run the container:
+
+```bash
+docker build -f study/Dockerfile -t shadow-study .
+docker run --rm -v "$PWD/study:/study" shadow-study
+```
+
+For each project it clones, checks out, installs and records the tests for that
+package, as the unprivileged `node` user in a folder inside the container. A
+project that fails at any step is reported and skipped. Then it compares every
+upgrade and writes `study/cases.json`, `study/results.md` and
+`study/results.json`. CI builds this image and runs it on a sample project on
+every change, so the container keeps working.
+
+Without Docker, `scripts/study-collect.js` does the recording directly; run it
+only in a throwaway VM, not on a machine with secrets:
+
+```bash
+npm run build
+node scripts/study-collect.js study/projects.json --work .study-work --out study/cases.json
+node scripts/study.js study/cases.json --out results.md
+```
+
+The rest of this page describes the cases file and the comparison, for
+recordings you made yourself.
+
+## Describe the cases
 
 A cases file is a JSON array. Paths are relative to the cases file:
 
@@ -49,7 +88,7 @@ A cases file is a JSON array. Paths are relative to the cases file:
 [`study/cases.example.json`](../study/cases.example.json) runs the quickcart
 demo against the local easydate fixtures, with nothing downloaded.
 
-## 3. Compare
+## Compare
 
 ```bash
 npm run build
