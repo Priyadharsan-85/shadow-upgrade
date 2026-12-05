@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { collectRecordings, projectFolder, validateProjects, type StudyProject } from '../src/study-collect';
+import { fixture, removeDir, repoRoot, tempDir } from './helpers';
+
+const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
+
+describe('collecting the study recordings', () => {
+  let origin: string;
+  let work: string;
+  let commit: string;
+
+  before(() => {
+    // A project in a local git repository: an app that formats a date with easydate,
+    // committed with its node_modules so nothing has to be installed.
+    origin = tempDir('study-origin');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: origin, encoding: 'utf8', stdio: 'pipe' }).trim();
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'commit.gpgsign', 'false');
+    fs.cpSync(fixture('easydate-2'), path.join(origin, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(origin, 'package.json'), JSON.stringify({ name: 'shop', private: true, dependencies: { easydate: '^2.0.0' } }));
+    fs.writeFileSync(path.join(origin, 'app.js'), "const easydate = require('easydate');\nconsole.log(easydate.format(Date.UTC(2026, 11, 5)));\n");
+    git('add', '-A', '-f');
+    git('commit', '-q', '-m', 'before the upgrade');
+    commit = git('rev-parse', 'HEAD');
+    work = tempDir('study-work');
+  });
+
+  after(() => {
+    removeDir(origin);
+    removeDir(work);
+  });
+
+  it('clones, checks out and records each project, and keeps going past failures', () => {
+    const projects = validateProjects([
+      { name: 'shop: easydate 2 → 3', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node app.js && node app.js', install: '' },
+      { name: 'missing commit', repo: origin, commit: 'deadbeef', package: 'easydate', to: '3.0.0', test: 'node app.js', install: '' },
+      { name: 'nothing recorded', repo: origin, commit, package: 'dayjs', to: '2.0.0', test: 'node app.js', install: '' },
+    ]);
+    const casesFile = path.join(work, 'cases.json');
+    const seen: string[] = [];
+    const result = collectRecordings(projects, { work, casesFile, cli: CLI, onProject: (project) => seen.push(project.name ?? '') });
+
+    assert.deepEqual(seen, ['shop: easydate 2 → 3', 'missing commit', 'nothing recorded']);
+    assert.deepEqual(result.cases, [{ name: 'shop: easydate 2 → 3', pkg: 'easydate', dir: 'shop-easydate-2-3/.shadow', to: '3.0.0' }]);
+    assert.ok(fs.existsSync(path.join(work, 'shop-easydate-2-3', '.shadow', 'recordings', 'easydate@2.0.0')));
+    assert.deepEqual(
+      result.problems.map((problem) => [problem.name, problem.step]),
+      [
+        ['missing commit', 'checkout'],
+        ['nothing recorded', 'record'],
+      ],
+    );
+    assert.match(result.problems[1]?.message ?? '', /^no calls to dayjs were recorded/);
+  });
+
+  it('runs the whole test command under the recorder, even with &&', () => {
+    const lines = fs
+      .readdirSync(path.join(work, 'shop-easydate-2-3', '.shadow', 'recordings', 'easydate@2.0.0'))
+      .filter((file) => file.endsWith('.jsonl'));
+    // Two processes ran app.js, and each recorded its own session.
+    assert.equal(lines.length, 2);
+  });
+
+  it('checks the projects file', () => {
+    assert.throws(() => validateProjects({}), /JSON array/);
+    assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', to: '1' }]), /Project 1 needs "test"/);
+    assert.throws(() => validateProjects([{ repo: 'r', commit: 'main', package: 'p', to: '1', test: 't' }]), /must be a commit hash/);
+  });
+
+  it('names project folders safely', () => {
+    const project: StudyProject = { repo: 'https://github.com/acme/web-app.git', commit: 'abc1234', package: '@scope/pkg', to: '2', test: 'npm test' };
+    assert.equal(projectFolder(project), 'web-app-scope-pkg');
+    assert.equal(projectFolder({ ...project, name: '../../etc' }), 'etc');
+    assert.equal(projectFolder({ ...project, name: '..' }), 'project', 'never a path out of the work folder');
+  });
+});
