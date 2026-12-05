@@ -6,6 +6,11 @@
   make each changed call: an error for a breaking change, a warning for the
   others, at most ten per run, linked from the run summary. Workflow messages are
   now escaped as GitHub requires, including the "was not verified" warning. (#100)
+- The upgrade study records its projects automatically: list them in
+  `study/projects.json` (repository, the commit before the upgrade, package,
+  new version, test command) and run the container in `study/Dockerfile`, or
+  `scripts/study-collect.js` in a throwaway VM. CI builds the container and runs
+  it on a sample project. See [docs/study.md](docs/study.md). (#102)
 
 ## 0.11.1 (2026-12-03)
 
