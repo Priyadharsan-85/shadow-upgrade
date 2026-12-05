@@ -32,6 +32,7 @@ commit **before** the Dependabot or Renovate pull request:
 | `repo` | Anything `git clone` accepts |
 | `commit` | The full or short hash of the commit before the upgrade |
 | `package`, `to` | The upgraded package and the version it was upgraded to |
+| `toDir`, `fromDir` | Instead of npm versions: folders with the new or old version, relative to the projects file (for versions not published yet) |
 | `test` | The command that runs the tests; `&&` works |
 | `install` | The install command (default `npm ci --ignore-scripts`; `""` to skip) |
 
