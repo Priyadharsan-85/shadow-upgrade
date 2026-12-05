@@ -150,6 +150,8 @@ jobs:
           origin="$RUNNER_TEMP/origin"
           mkdir -p "$origin/node_modules" "$RUNNER_TEMP/study"
           cp -r test/fixtures/easydate-2 "$origin/node_modules/easydate"
+          # The fixture is not on npm, so the study compares local copies of both versions.
+          cp -r test/fixtures/easydate-2 test/fixtures/easydate-3 "$RUNNER_TEMP/study/"
           cd "$origin"
           echo '{"name":"shop","private":true,"dependencies":{"easydate":"^2.0.0"}}' > package.json
           printf "const easydate = require('easydate');\nconsole.log(easydate.format(Date.UTC(2026, 11, 5)));\n" > app.js
@@ -157,7 +159,7 @@ jobs:
           git -c user.email=ci@example.com -c user.name=CI -c commit.gpgsign=false commit -q --allow-empty -m init
           git add -A -f
           git -c user.email=ci@example.com -c user.name=CI -c commit.gpgsign=false commit -q -m "before the upgrade"
-          printf '[{"name":"shop","repo":"/origin","commit":"%s","package":"easydate","to":"3.0.0","test":"node app.js","install":""}]\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/study/projects.json"
+          printf '[{"name":"shop","repo":"/origin","commit":"%s","package":"easydate","fromDir":"easydate-2","toDir":"easydate-3","test":"node app.js","install":""}]\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/study/projects.json"
           chmod -R a+rwX "$RUNNER_TEMP/study"
       - name: Run the study in the container
         run: docker run --rm -v "$RUNNER_TEMP/origin:/origin:ro" -v "$RUNNER_TEMP/study:/study" shadow-study
@@ -168,7 +170,7 @@ jobs:
             const dir = process.env.RUNNER_TEMP + "/study";
             const cases = JSON.parse(fs.readFileSync(dir + "/cases.json", "utf8"));
             if (cases.length !== 1 || cases[0].pkg !== "easydate") throw new Error("expected one recorded case: " + JSON.stringify(cases));
-            const results = fs.readFileSync(dir + "/results.md", "utf8");
-            if (!results.includes("| shop |")) throw new Error("the results table has no row for the project: " + results);
-            console.log(results);
+            const [row] = JSON.parse(fs.readFileSync(dir + "/results.json", "utf8"));
+            if (row.verdict !== "review" || row.changes[0] !== "easydate.format()") throw new Error("unexpected result: " + JSON.stringify(row));
+            console.log(fs.readFileSync(dir + "/results.md", "utf8"));
           '
