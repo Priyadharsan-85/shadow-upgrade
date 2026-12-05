@@ -22,8 +22,12 @@ export interface StudyProject {
   commit: string;
   /** The upgraded package. */
   package: string;
-  /** The version it was upgraded to. */
-  to: string;
+  /** The version it was upgraded to, from npm. */
+  to?: string;
+  /** Or a folder with the new version (relative to the projects file), e.g. one not published yet. */
+  toDir?: string;
+  /** A folder with the old version, when it is not the recorded version from npm. */
+  fromDir?: string;
   /** The command that runs the project's tests, e.g. `npm test`. */
   test: string;
   /** The install command; `npm ci --ignore-scripts` by default, `""` to skip. */
@@ -43,6 +47,8 @@ export interface CollectOptions {
   work: string;
   /** The cases file to write; case folders are relative to it. */
   casesFile: string;
+  /** Folder that `toDir` paths are relative to: the projects file's (default: the current folder). */
+  projectsDir?: string;
   /** The shadow-upgrade CLI (`dist/cli/index.js`). */
   cli: string;
   /** Limit for each command (default: 15 minutes). */
@@ -71,10 +77,12 @@ export function validateProjects(value: unknown): StudyProject[] {
     const entry = item as Partial<StudyProject> | null;
     const where = `Project ${i + 1}`;
     if (typeof entry !== 'object' || entry === null) throw new Error(`${where} is not an object.`);
-    for (const field of ['repo', 'commit', 'package', 'to', 'test'] as const) {
+    for (const field of ['repo', 'commit', 'package', 'test'] as const) {
       if (typeof entry[field] !== 'string' || entry[field] === '') throw new Error(`${where} needs "${field}".`);
     }
     if (!/^[0-9a-f]{7,40}$/i.test(entry.commit as string)) throw new Error(`${where}: "commit" must be a commit hash, so the project is recorded exactly as it was.`);
+    if ((typeof entry.to === 'string' && entry.to !== '') === (typeof entry.toDir === 'string' && entry.toDir !== '')) throw new Error(`${where} needs exactly one of "to" and "toDir".`);
+    if (entry.fromDir !== undefined && typeof entry.fromDir !== 'string') throw new Error(`${where}: "fromDir" must be a folder.`);
     if (entry.install !== undefined && typeof entry.install !== 'string') throw new Error(`${where}: "install" must be a command or "".`);
     return entry as StudyProject;
   });
@@ -141,7 +149,11 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
       fail('record', `no calls to ${project.package} were recorded (exit code ${recorded.status ?? 'timeout'}): ${tail(recorded.output)}`);
       continue;
     }
-    cases.push({ name, pkg: project.package, dir: path.relative(casesDir, recordingsDir).split(path.sep).join('/'), to: project.to });
+    const relative = (target: string) => path.relative(casesDir, target).split(path.sep).join('/');
+    const local = (folder: string) => relative(path.resolve(options.projectsDir ?? process.cwd(), folder));
+    const target = project.toDir !== undefined ? { toDir: local(project.toDir) } : { to: project.to as string };
+    const baseline = project.fromDir !== undefined ? { fromDir: local(project.fromDir) } : {};
+    cases.push({ name, pkg: project.package, dir: relative(recordingsDir), ...baseline, ...target });
   }
   return { cases, problems };
 }

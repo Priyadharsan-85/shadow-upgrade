@@ -40,11 +40,13 @@ function main() {
   const minutes = values.timeout === undefined ? undefined : Number(values.timeout);
   if (minutes !== undefined && !(minutes > 0)) throw new Error(`--timeout must be a number of minutes (got "${values.timeout}")`);
 
-  const projects = collect.validateProjects(JSON.parse(fs.readFileSync(path.resolve(positionals[0]), 'utf8')));
+  const projectsFile = path.resolve(positionals[0]);
+  const projects = collect.validateProjects(JSON.parse(fs.readFileSync(projectsFile, 'utf8')));
   const casesFile = path.resolve(values.out);
   const { cases, problems } = collect.collectRecordings(projects, {
     work: path.resolve(values.work),
     casesFile,
+    projectsDir: path.dirname(projectsFile),
     cli: path.join(root, 'dist', 'cli', 'index.js'),
     ...(minutes ? { timeoutMs: minutes * 60_000 } : {}),
     onProject: (project, index) => process.stderr.write(`study-collect: [${index + 1}/${projects.length}] ${project.name ?? project.repo}\n`),
