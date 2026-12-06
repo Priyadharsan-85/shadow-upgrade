@@ -62,6 +62,30 @@ node scripts/study.js study/cases.json --out results.md
 The rest of this page describes the cases file and the comparison, for
 recordings you made yourself.
 
+## Choosing projects
+
+[`study/projects.json`](../study/projects.json) lists merged Dependabot pull
+requests found with GitHub search, for example:
+
+```bash
+gh search prs "Bump dayjs from" --author "app/dependabot" --merged --limit 20 \
+  --json repository,number,title
+```
+
+A pull request is a candidate when, at its base commit (`gh api
+repos/<owner>/<repo>/pulls/<number> -q .base.sha`):
+
+- the upgraded package is a direct dependency in the root `package.json` (not in
+  a sub-folder of a monorepo),
+- there is a root `package-lock.json`, so `npm ci` installs exactly what the
+  project ran,
+- `scripts.test` runs real tests, and does not wait in watch mode (use
+  `npm test -- --run` for a bare `vitest`).
+
+About one candidate in seven passed these checks in the first search. Prefer
+libraries that compute things (dates, versions, parsing, math), where a changed
+result is a real behaviour change.
+
 ## Describe the cases
 
 A cases file is a JSON array. Paths are relative to the cases file:
