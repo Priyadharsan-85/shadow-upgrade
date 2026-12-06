@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { doctorChecks, doctorCommand, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
+import { doctorChecks, doctorCommand, scriptsReplacingNodeOptions, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -77,6 +77,32 @@ describe('doctor', () => {
       assert.ok(!summary(doctorChecks(env())).some((line) => line.includes('installed')), 'no warning when they match');
     } finally {
       fs.rmSync(path.join(project, 'node_modules'), { recursive: true, force: true });
+    }
+  });
+
+  it('finds scripts that replace NODE_OPTIONS instead of keeping it', () => {
+    assert.deepEqual(
+      scriptsReplacingNodeOptions({
+        test: 'NODE_OPTIONS=--max-old-space-size=4096 jest',
+        'test:ci': 'cross-env NODE_OPTIONS=--no-warnings vitest run',
+        keeps: 'NODE_OPTIONS="$NODE_OPTIONS --no-warnings" vitest',
+        braces: 'NODE_OPTIONS="${NODE_OPTIONS} --no-warnings" mocha',
+        windows: 'set NODE_OPTIONS=%NODE_OPTIONS% --no-warnings && mocha',
+        plain: 'mocha',
+      }),
+      ['test', 'test:ci'],
+    );
+    assert.deepEqual(scriptsReplacingNodeOptions(undefined), []);
+  });
+
+  it('warns about it in the checks', () => {
+    const manifest = path.join(project, 'package.json');
+    const original = fs.readFileSync(manifest, 'utf8');
+    try {
+      fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(original), scripts: { test: 'NODE_OPTIONS=--no-warnings vitest run' } }));
+      assert.ok(summary(doctorChecks(env())).includes(`warn: the test script sets NODE_OPTIONS, which replaces the recorder's preload: keep the existing value, e.g. NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=4096"`));
+    } finally {
+      fs.writeFileSync(manifest, original);
     }
   });
 
