@@ -1,0 +1,26 @@
+[
+  {
+    "name": "matlab-nuxt-app: dayjs 1.11.19 → 1.11.23",
+    "repo": "https://github.com/Themis128/matlab-nuxt-app.git",
+    "commit": "ad5bd154f2916d6a1f73625dcfdba19256b404fb",
+    "package": "dayjs",
+    "to": "1.11.23",
+    "test": "npm test -- --run"
+  },
+  {
+    "name": "rastreio-chatbot-telegram: date-fns 4.1.0 → 4.4.0",
+    "repo": "https://github.com/viniciusdocanto/rastreio-chatbot-telegram.git",
+    "commit": "f0e510677dfbb3b973de5cc5b64fc351312d0c96",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "npm test"
+  },
+  {
+    "name": "locate-java-home: semver 7.8.5 → 7.8.6",
+    "repo": "https://github.com/viperproject/locate-java-home.git",
+    "commit": "c21611416c5616359bf1f6ffc9a5666f4da233a2",
+    "package": "semver",
+    "to": "7.8.6",
+    "test": "npm test"
+  }
+]
