@@ -491,3 +491,25 @@ describe('recording a package that only another package loads', () => {
     assert.equal(result.stdout, '', 'the command was not run');
   });
 });
+
+describe('recording through a script that replaces NODE_OPTIONS', () => {
+  let app: string;
+
+  before(() => {
+    app = tempDir('node-options');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(
+      path.join(app, 'package.json'),
+      JSON.stringify({ name: 'shop', private: true, scripts: { test: 'NODE_OPTIONS=--no-warnings node app.js' }, dependencies: { easydate: '^2.0.0' } }),
+    );
+    fs.writeFileSync(path.join(app, 'app.js'), "console.log(require('easydate').format(0));\n");
+  });
+
+  after(() => removeDir(app));
+
+  it('names the script when nothing was recorded', () => {
+    const result = cli(['record', '-p', 'easydate', '--', 'npm', 'test'], app);
+    assert.match(result.stderr, /the test script sets NODE_OPTIONS and replaces the recorder's preload\. Keep the existing value: NODE_OPTIONS="\$NODE_OPTIONS …"/);
+    assert.match(result.stderr, /no calls were recorded/);
+  });
+});
