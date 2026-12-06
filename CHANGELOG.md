@@ -11,6 +11,9 @@
   new version, test command) and run the container in `study/Dockerfile`, or
   `scripts/study-collect.js` in a throwaway VM. CI builds the container and runs
   it on a sample project. See [docs/study.md](docs/study.md). (#102)
+- `doctor` warns when a package.json script sets `NODE_OPTIONS` without keeping
+  the existing value, which would replace the recorder's preload so nothing is
+  recorded, and shows how to keep it. (#104)
 
 ## 0.11.1 (2026-12-03)
 
