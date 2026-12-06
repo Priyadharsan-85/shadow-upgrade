@@ -439,7 +439,9 @@ shadow-upgrade is **usable today, before 1.0**. What that means in practice:
   measured costs on the [performance page](docs/performance.md).
 - **Not proven yet:** how often it finds real problems in real upgrades, and
   how often it is wrong. That is what the [upgrade study](docs/study.md) will
-  measure.
+  measure: it runs in a disposable container on a list of real Dependabot
+  upgrades ([`study/projects.json`](study/projects.json)), and its results will
+  be published here.
 - **Stable to build on:** the [recording format](docs/recording-format.md#stability)
   (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
   1). Fields can be added; removing or changing one needs a new major version.
@@ -462,7 +464,8 @@ What remains for 1.0 is tracked in
 - [x] Check the dependencies of workspace packages in `review`
   ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43), 0.8.0)
 - [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
-  (the [study script](docs/study.md) is ready; results to come)
+  (the [study container](docs/study.md) and a first list of real upgrades are
+  ready; results to come)
 
 ## Documentation
 
