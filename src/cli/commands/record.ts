@@ -9,6 +9,7 @@ import { PROJECT_URL } from '../../report';
 import { listRecorded } from '../../recordings';
 import { quoteShellArg } from '../../replay/install';
 import { parseFlags, parsePositiveInt, parseSampleRate, recordingsDir, UsageError, type CliContext } from '../context';
+import { scriptsReplacingNodeOptions } from './doctor';
 
 export const RECORD_HELP = `Usage: shadow-upgrade record [options] -- <command...>
 
@@ -131,6 +132,13 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
 
   const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg));
   if (recorded.length === 0) {
+    // The most specific cause first: a script that replaces the NODE_OPTIONS the recorder is loaded with.
+    const overriding = scriptsReplacingNodeOptions(readPackageJson(ctx.cwd)?.scripts);
+    if (overriding.length > 0) {
+      ctx.stderr(
+        `shadow-upgrade: the ${overriding.join(', ')} script${overriding.length === 1 ? ' sets' : 's set'} NODE_OPTIONS and replaces the recorder's preload. Keep the existing value: NODE_OPTIONS="$NODE_OPTIONS …"\n`,
+      );
+    }
     ctx.stderr(`shadow-upgrade: no calls were recorded. ${noCallsHint()}\nSee ${TROUBLESHOOTING_URL}\n`);
   } else {
     for (const entry of recorded) {
