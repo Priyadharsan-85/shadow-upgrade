@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-06)
 
 - In GitHub Actions, `check` and `review` annotate the lines of your code that
   make each changed call: an error for a breaking change, a warning for the
