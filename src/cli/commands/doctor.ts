@@ -71,6 +71,20 @@ function endOfLifeCheck(major: number, today: Date): DoctorCheck | undefined {
   return { status: 'warn', message: `Node ${major} reached end of life on ${end} and gets no security fixes${advice}` };
 }
 
+/**
+ * The package.json scripts that set NODE_OPTIONS without keeping its current
+ * value (`NODE_OPTIONS=--flag jest`, `cross-env NODE_OPTIONS=… vitest`). The
+ * recorder is preloaded through NODE_OPTIONS, so those scripts would run
+ * without it.
+ */
+export function scriptsReplacingNodeOptions(scripts: unknown): string[] {
+  if (typeof scripts !== 'object' || scripts === null) return [];
+  return Object.entries(scripts as Record<string, unknown>)
+    .filter(([, command]) => typeof command === 'string' && /\bNODE_OPTIONS=/.test(command) && !/\$\{?NODE_OPTIONS\b|%NODE_OPTIONS%/.test(command))
+    .map(([name]) => name)
+    .sort();
+}
+
 /** Whether `dir` (or the nearest folder above it that exists) can be written. */
 function writable(dir: string): boolean {
   let probe = dir;
@@ -120,6 +134,13 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
         ? { status: 'ok', message: `package.json: ${dependencies.length} dependenc${dependencies.length === 1 ? 'y' : 'ies'} recorded by default` }
         : { status: 'warn', message: 'package.json has no dependencies: name the packages to record with --packages' },
     );
+    const overriding = scriptsReplacingNodeOptions(manifest.scripts);
+    if (overriding.length > 0) {
+      checks.push({
+        status: 'warn',
+        message: `the ${overriding.join(', ')} script${overriding.length === 1 ? ' sets' : 's set'} NODE_OPTIONS, which replaces the recorder's preload: keep the existing value, e.g. NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=4096"`,
+      });
+    }
     const lockfile = LOCKFILES.find((file) => fs.existsSync(path.join(env.cwd, file)));
     checks.push(
       lockfile
