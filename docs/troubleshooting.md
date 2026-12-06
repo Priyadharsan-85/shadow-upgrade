@@ -27,6 +27,11 @@ folder and git, and says what to fix.
    environment.** The recorder is loaded through `NODE_OPTIONS`. A tool that
    clears the environment, or a test runner with its own module system, may
    never load it.
+5. **The test script sets `NODE_OPTIONS` itself**, as in
+   `NODE_OPTIONS=--max-old-space-size=4096 jest`. That replaces the value
+   `record` set. Keep it instead:
+   `NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=4096" jest`.
+   `shadow-upgrade doctor` names the scripts that do this.
 
 To see what the recorder does, add `--debug`. It prints
 `[shadow-upgrade] watching …` when it starts, and `recording <package>@<version>`
