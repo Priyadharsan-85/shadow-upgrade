@@ -14,6 +14,8 @@
 - `doctor` warns when a package.json script sets `NODE_OPTIONS` without keeping
   the existing value, which would replace the recorder's preload so nothing is
   recorded, and shows how to keep it. (#104)
+- When nothing was recorded, `record` names the package.json scripts that
+  replace `NODE_OPTIONS`, before the general hint. (#106)
 
 ## 0.11.1 (2026-12-03)
 
