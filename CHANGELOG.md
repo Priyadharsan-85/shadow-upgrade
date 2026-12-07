@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `check`, `review` and `analyze()` refuse to replay on a Node without
+  the stable permission model (before 22.13 / 23.5, for example Node 20),
+  instead of replaying other code unconfined with a warning. Pass `--no-sandbox`
+  (`sandbox: false`) to replay without the sandbox anyway. Recording still works
+  on Node 20, so an app that cannot upgrade can be recorded there and checked on a
+  newer Node. (#108)
+
 ## 0.12.1 (2026-12-07)
 
 - The same changes as 0.12.0, which was released on GitHub but could not be
