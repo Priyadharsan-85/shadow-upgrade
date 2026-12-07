@@ -4,11 +4,10 @@ name: Release
 #   1. publishes the package to npm with provenance
 #   2. moves the major tag (v0) to the release, for users of the GitHub Action
 #
-# npm authentication, either:
-#   - trusted publishing (recommended, no secret): on npmjs.com, package settings
-#     → Trusted publisher → GitHub Actions, repository Priyadharsan-85/shadow-upgrade,
-#     workflow release.yml. Needs npm 11.5.1 or newer, which Node 24 ships.
-#   - or an npm automation token stored as the NPM_TOKEN repository secret.
+# npm authentication: trusted publishing only, no token or secret. On npmjs.com,
+# package settings → Trusted Publisher → GitHub Actions: user Priyadharsan-85,
+# repository shadow-upgrade, workflow release.yml, no environment. npm exchanges
+# this job's OIDC token for a short-lived publish token (npm 11.5.1 or newer).
 
 on:
   release:
@@ -30,10 +29,21 @@ jobs:
       id-token: write # trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
+      # No registry-url: it writes an .npmrc that asks for a token (NODE_AUTH_TOKEN),
+      # which can keep npm from using trusted publishing.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+
+      - name: Check that npm can publish with trusted publishing
+        run: |
+          version="$(npm --version)"
+          echo "npm $version"
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) { console.error("::error::Trusted publishing needs npm 11.5.1 or newer; this is " + process.argv[1]); process.exit(1); }
+          ' "$version"
 
       - name: Check that the tag matches package.json
         run: |
@@ -57,13 +67,14 @@ jobs:
       - run: npm run check:package
 
       # prepublishOnly cleans, builds and runs the full test suite first.
+      # Verbose logging shows why npm refuses the trusted login, if it does.
       - name: Publish
         run: |
           tag=latest
           if [ "${{ github.event.release.prerelease }}" = "true" ]; then tag=next; fi
-          npm publish --provenance --access public --tag "$tag"
+          npm publish --provenance --access public --tag "$tag" --registry https://registry.npmjs.org/
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_LOGLEVEL: verbose
 
   major-tag:
     name: Move the major tag
