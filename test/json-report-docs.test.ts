@@ -6,7 +6,7 @@ import { analyze, type CallVerdict, type Report } from '../src/analyze';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
 import { renderJson } from '../src/report';
-import { fixture, removeDir, repoRoot, tempDir } from './helpers';
+import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 /** Field names in the first column of the table under `heading` in docs/json-report.md. */
 function documentedFields(heading: string): string[] {
@@ -41,6 +41,7 @@ describe('docs/json-report.md', () => {
       from: { kind: 'dir', path: fixture('easydate-2') },
       to: { kind: 'dir', path: fixture('easydate-3') },
       install: { cacheDir: cache },
+      ...REPLAY_OPTIONS,
     });
     json = JSON.parse(renderJson(report, { includeCalls: true })) as Record<string, unknown>;
   });
