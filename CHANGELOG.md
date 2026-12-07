@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 (2026-12-07)
+
+- The same changes as 0.12.0, which was released on GitHub but could not be
+  published to npm: npm no longer accepts the long-lived token the release used.
+  Releases are now published with npm's trusted publishing only, with no token
+  stored anywhere. (#112)
+
 ## 0.12.0 (2026-12-06)
 
 - In GitHub Actions, `check` and `review` annotate the lines of your code that
