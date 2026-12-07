@@ -54,6 +54,12 @@ the built-in `node:test` runner. Run one file with
    and moves the `v<major>` tag that Action users follow. Mark the release as a
    pre-release to publish under the npm `next` tag and leave `v<major>` alone.
 
+Publishing uses npm's trusted publishing: no token or secret is stored. It
+needs the package's Trusted Publisher on npmjs.com set to GitHub Actions, user
+`Priyadharsan-85`, repository `shadow-upgrade`, workflow `release.yml`, with no
+environment. Re-running a failed release reuses that release's workflow file, so
+a fix to the workflow needs a new release.
+
 ## Commit messages
 
 Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`) with a short
