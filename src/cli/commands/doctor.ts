@@ -120,7 +120,7 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
     checks.push(
       sandboxSupported(env.node)
         ? { status: 'ok', message: 'replay runs sandboxed (stable permission model)' }
-        : { status: 'warn', message: 'replay runs without the sandbox on this Node; use Node 22.13+ or 23.5+ where checks run (CI)' },
+        : { status: 'warn', message: 'check and review cannot replay safely on this Node (no sandbox): run them on Node 22.13+ or 23.5+, e.g. in CI; recording works here' },
     );
   }
 
