@@ -52,7 +52,7 @@ describe('doctor', () => {
   it('warns about what an older Node cannot do, and fails below Node 20', () => {
     const node20 = summary(doctorChecks(env({ node: '20.18.0', moduleHooks: false })));
     assert.ok(node20.includes('warn: import is not recorded on this Node, only require(); use Node 22.15+ or 23.5+ to record ES module imports'));
-    assert.ok(node20.includes('warn: replay runs without the sandbox on this Node; use Node 22.13+ or 23.5+ where checks run (CI)'));
+    assert.ok(node20.includes('warn: check and review cannot replay safely on this Node (no sandbox): run them on Node 22.13+ or 23.5+, e.g. in CI; recording works here'));
     assert.deepEqual(doctorChecks(env({ node: '18.20.0' }))[0], { status: 'fail', message: 'Node 18.20.0: shadow-upgrade needs Node 20 or newer.' });
   });
 
