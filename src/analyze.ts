@@ -13,6 +13,16 @@ export class AnalyzeError extends Error {
   override name = 'AnalyzeError';
 }
 
+/**
+ * Why this Node cannot replay safely, or undefined when it can. Replay runs
+ * other code, so it needs Node's stable permission model (22.13+ / 23.5+);
+ * recording works on Node 20.
+ */
+export function sandboxRequirement(nodeVersion: string = process.versions.node): string | undefined {
+  if (sandboxSupported(nodeVersion)) return undefined;
+  return `Node ${nodeVersion} cannot confine replayed code: the sandbox needs Node 22.13+ or 23.5+. Run checks on a newer Node (recording works on Node 20), or pass --no-sandbox to replay without the sandbox.`;
+}
+
 export type CallStatus =
   /** Same behaviour on both versions. */
   | 'same'
@@ -357,6 +367,9 @@ export function verdictOf(groups: readonly ChangeGroup[], totals: Totals): Verdi
 
 /** Records → replay old twice and new once → classify → group. */
 export async function analyze(options: AnalyzeOptions): Promise<Report & { verdicts: CallVerdict[] }> {
+  // Replay runs other code: refuse to do it unconfined unless asked to explicitly.
+  const unconfined = options.sandbox === false ? undefined : sandboxRequirement();
+  if (unconfined) throw new AnalyzeError(unconfined);
   const started = Date.now();
   const now = options.now ?? Date.now();
   const loaded = loadRecordings(options.dir, options.pkg, options.recordedVersion);
@@ -368,9 +381,6 @@ export async function analyze(options: AnalyzeOptions): Promise<Report & { verdi
     throw new AnalyzeError(`No recordings found for "${options.pkg}" in ${options.dir}. Record some first: shadow-upgrade record -- <your command>`);
   }
   const warnings: string[] = [];
-  if (options.sandbox !== false && !sandboxSupported()) {
-    warnings.push(`Replay ran without the sandbox: Node ${process.versions.node} has no stable permission model. Use Node 22.13 or newer to confine replayed code.`);
-  }
   if (loaded.malformed > 0) warnings.push(`${loaded.malformed} recording line(s) could not be read and were ignored.`);
   const newer = newerFormatWarning(loaded.newer);
   if (newer && loaded.records.length === 0) throw new AnalyzeError(newer);
