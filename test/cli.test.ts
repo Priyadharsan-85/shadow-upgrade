@@ -131,7 +131,7 @@ describe('CLI end to end', () => {
       // Run the CLI asynchronously: a synchronous child would block this test's server.
       const { stdout } = await execFileAsync(
         process.execPath,
-        [CLI, 'check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--explain', '--explain-url', `http://127.0.0.1:${port}`],
+        [CLI, 'check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3'), '--cache-dir', cache, '--format', 'markdown', '--explain', '--explain-url', `http://127.0.0.1:${port}`, ...(REPLAY_OPTIONS.sandbox === false ? ['--no-sandbox'] : [])],
         { cwd: app, env: { ...process.env, NO_COLOR: '1', NODE_OPTIONS: '', GITHUB_ACTIONS: '' } },
       );
       assert.ok(prompts.length >= 1 && prompts.every((prompt) => prompt.includes('easydate')), 'one prompt per important change');

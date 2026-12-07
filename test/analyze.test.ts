@@ -151,7 +151,7 @@ describe('analyze', () => {
   });
 
   it('fails clearly when nothing was recorded', async () => {
-    await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' } }), AnalyzeError);
+    await assert.rejects(analyze({ pkg: 'missing', dir, to: { kind: 'npm', spec: '1.0.0' }, ...REPLAY_OPTIONS }), /No recordings found/);
   });
 
   it('lists the recorded versions when another one is asked for', async () => {
