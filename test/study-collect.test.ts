@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { runStudy } from '../src/study';
 import { collectRecordings, projectFolder, validateProjects, type StudyProject } from '../src/study-collect';
-import { fixture, removeDir, repoRoot, tempDir } from './helpers';
+import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
 
@@ -80,7 +80,7 @@ describe('collecting the study recordings', () => {
     );
     assert.deepEqual(problems, []);
     assert.deepEqual(cases, [{ name: 'local', pkg: 'easydate', dir: 'local/.shadow', fromDir: 'projects/easydate-2', toDir: 'projects/easydate-3' }]);
-    const [row] = await runStudy(cases, { base: work, cacheDir: path.join(work, '.cache') });
+    const [row] = await runStudy(cases, { base: work, cacheDir: path.join(work, '.cache'), ...REPLAY_OPTIONS });
     assert.equal(row?.verdict, 'review');
     assert.deepEqual(row?.changes, ['easydate.format()']);
   });

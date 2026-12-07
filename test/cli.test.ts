@@ -10,7 +10,7 @@ import { after, before, describe, it } from 'node:test';
 import { commandLine, noCallsHint, TROUBLESHOOTING_URL, withRequire } from '../src/cli/commands/record';
 import { main } from '../src/cli/index';
 import { parseExplain, parseFailOn, parseSampleRate, shouldFail, sourceFromFlags, unverifiedWarning, UsageError, type CliContext } from '../src/cli/context';
-import { fixture, removeDir, repoRoot, tempDir } from './helpers';
+import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
 const execFileAsync = promisify(execFile);
@@ -36,7 +36,9 @@ function cli(args: string[], cwd: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
   delete env.NODE_OPTIONS;
   delete env.GITHUB_ACTIONS; // same output locally and in CI (no ::warning annotations)
-  return spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf8' });
+  // On Node 20 there is no sandbox, and check refuses to replay without one unless asked.
+  const replayArgs = args[0] === 'check' && REPLAY_OPTIONS.sandbox === false ? ['--no-sandbox'] : [];
+  return spawnSync(process.execPath, [CLI, ...args, ...replayArgs], { cwd, env, encoding: 'utf8' });
 }
 
 describe('CLI end to end', () => {

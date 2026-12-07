@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { analyze, AnalyzeError, classify, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
+import { analyze, AnalyzeError, classify, sandboxRequirement, describeDiff, makeCallRenderer, makeLabeler, type CallVerdict, type Report } from '../src/analyze';
 import type { DiffEntry } from '../src/diff/diff';
 import { recordKey, sandboxSupported } from '../src/replay/runner';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
 import type { CallRecord, Outcome } from '../src/types';
-import { fixture, removeDir, tempDir } from './helpers';
+import { fixture, REPLAY_OPTIONS, removeDir, tempDir } from './helpers';
 
 const DEC_5 = Date.UTC(2026, 11, 5);
 
@@ -45,6 +45,7 @@ describe('analyze', () => {
     cache = tempDir('analyze-cache');
     await recordApp(dir);
     report = await analyze({
+      ...REPLAY_OPTIONS,
       pkg: 'easydate',
       dir,
       from: { kind: 'dir', path: fixture('easydate-2') },
@@ -67,9 +68,17 @@ describe('analyze', () => {
     assert.equal(report.from.version, '2.0.0');
     assert.equal(report.to.version, '3.0.0');
     assert.equal(report.verdict, 'breaking');
-    // Old Node versions replay without the sandbox and say so.
-    assert.deepEqual(report.warnings.filter((w) => !w.startsWith('Replay ran without the sandbox')), []);
-    assert.equal(report.warnings.length, sandboxSupported() ? 0 : 1);
+    assert.deepEqual(report.warnings, []);
+  });
+
+  it('refuses to replay without the sandbox unless asked to', async () => {
+    assert.equal(sandboxRequirement('22.13.0'), undefined);
+    assert.equal(sandboxRequirement('23.5.0'), undefined);
+    assert.match(sandboxRequirement('20.18.0') ?? '', /^Node 20\.18\.0 cannot confine replayed code: the sandbox needs Node 22\.13\+ or 23\.5\+\. .*pass --no-sandbox/);
+    assert.match(sandboxRequirement('22.12.0') ?? '', /cannot confine/);
+    if (!sandboxSupported()) {
+      await assert.rejects(analyze({ pkg: 'easydate', dir, to: { kind: 'dir', path: fixture('easydate-3') } }), /cannot confine replayed code/);
+    }
   });
 
   it('classifies every recorded call', () => {
@@ -147,7 +156,7 @@ describe('analyze', () => {
 
   it('lists the recorded versions when another one is asked for', async () => {
     await assert.rejects(
-      analyze({ pkg: 'easydate', dir, recordedVersion: '1.0.0', to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache } }),
+      analyze({ pkg: 'easydate', dir, recordedVersion: '1.0.0', to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache }, ...REPLAY_OPTIONS }),
       (error: Error) => error instanceof AnalyzeError && error.message === 'No recordings of "easydate" 1.0.0. Recorded versions: 2.0.0. Pass one of them to --recorded.',
     );
   });
@@ -159,7 +168,7 @@ describe('analyze', () => {
       store.add({ ...report.verdicts[0]!.record, v: 2 } as unknown as CallRecord);
       store.flush();
       await assert.rejects(
-        analyze({ pkg: 'easydate', dir: future, from: { kind: 'dir', path: fixture('easydate-2') }, to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache } }),
+        analyze({ pkg: 'easydate', dir: future, from: { kind: 'dir', path: fixture('easydate-2') }, to: { kind: 'dir', path: fixture('easydate-3') }, install: { cacheDir: cache }, ...REPLAY_OPTIONS }),
         (error: Error) => error instanceof AnalyzeError && /recording format v2/.test(error.message) && /Upgrade shadow-upgrade/.test(error.message),
       );
     } finally {
