@@ -44,6 +44,8 @@ export interface StudyOptions {
   timeoutMs?: number;
   /** Where installed versions are kept between cases. */
   cacheDir?: string;
+  /** `false` replays without the sandbox, on a Node that has none (see `analyze`). */
+  sandbox?: boolean;
   /** Replaced in tests. */
   analyze?: (options: AnalyzeOptions) => Promise<Report>;
   /** Called before each case, e.g. to print progress. */
@@ -86,6 +88,7 @@ export async function runStudy(cases: StudyCase[], options: StudyOptions): Promi
         to,
         ...(from ? { from } : {}),
         ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options.sandbox === false ? { sandbox: false } : {}),
         ...(options.cacheDir ? { install: { cacheDir: options.cacheDir } } : {}),
       });
       rows.push({
