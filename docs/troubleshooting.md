@@ -118,11 +118,14 @@ request comments, under "Why N calls were not compared"). The JSON report
 | `the package is an ES module, which needs Node 22.12 or newer to replay` | Upgrade Node for the replay, or record and check a CommonJS build |
 | `the package uses top-level await, so it cannot be loaded for replay` | Replay loads packages synchronously |
 
-### `Replay ran without the sandbox`
+### `cannot confine replayed code: the sandbox needs Node 22.13+ or 23.5+`
 
-The Node running the check has no stable permission model (it needs Node 22.13+
-or 23.5+). The check still runs, but replayed code is not confined. Use a newer
-Node in CI.
+The Node running `check` or `review` has no stable permission model, so it
+cannot confine the code it replays, and it refuses to replay. Run checks on
+Node 22.13 or newer (in GitHub Actions, `actions/setup-node` with
+`node-version: 22`). Recording still works on Node 20, so an app that cannot
+upgrade yet can be recorded there and checked elsewhere. To replay without the
+sandbox anyway, pass `--no-sandbox`; see [SECURITY.md](../SECURITY.md).
 
 ### `Replay on <version> timed out`
 
