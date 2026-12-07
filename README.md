@@ -409,7 +409,9 @@ console.log(renderMarkdown(report));
   those objects for recorded calls. Async callbacks and promise arguments are
   replayed as promises that settle as the recorded ones did, as long as the
   library waited for them. Functions nested deeper than that are not replayed.
-- **Replay is sandboxed with Node's permission model** on Node 22.13+: replayed
+- **Replay is sandboxed with Node's permission model**, so it needs Node
+  22.13+ or 23.5+ (recording works on Node 20; `--no-sandbox` replays
+  unconfined on older Node): replayed
   code cannot write files, start processes or load native addons, and such calls
   count as "not replayed". Network access is not restricted, so replay works
   best for libraries that compute things: dates, formatting, parsing,

@@ -20,8 +20,9 @@ within a few days.
   and such calls are reported as "not replayed".
 - **The permission model is not a complete sandbox.** It does not restrict
   network access, and a library that catches the blocked operation and carries
-  on can behave differently than in your app. On older Node versions replay is
-  not confined at all (the report says so). Only check packages you would
+  on can behave differently than in your app. Older Node versions have no
+  permission model, so `check` and `review` refuse to replay there unless you
+  pass `--no-sandbox`, which replays unconfined. Only check packages you would
   install anyway, and use `--no-sandbox` only for a library you trust that
   needs it.
 - **Do not record packages with side effects** (email, payments, databases):
