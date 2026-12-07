@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sandboxSupported } from '../src/replay/runner';
+
+/**
+ * Replay options for tests: sandboxed wherever Node can (22.13+ / 23.5+). On
+ * Node 20, replay refuses to run unconfined unless asked to, so tests ask.
+ */
+export const REPLAY_OPTIONS: { sandbox?: false } = sandboxSupported() ? {} : { sandbox: false };
 
 /** Repository root (tests run from build-test/test/...). */
 export const repoRoot = path.resolve(__dirname, '..', '..');

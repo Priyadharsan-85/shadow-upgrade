@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
 import { runStudy, studyMarkdown, validateCases, type StudyRow } from '../src/study';
-import { fixture, removeDir, tempDir } from './helpers';
+import { fixture, REPLAY_OPTIONS, removeDir, tempDir } from './helpers';
 
 describe('study', () => {
   let base: string;
@@ -35,7 +35,7 @@ describe('study', () => {
       { name: 'shop: easydate 2 → 3', pkg: 'easydate', dir: 'shop/.shadow', fromDir: fixture('easydate-2'), toDir: fixture('easydate-3') },
       { name: 'no recordings', pkg: 'easydate', dir: 'nowhere', toDir: fixture('easydate-3') },
     ]);
-    const rows = await runStudy(cases, { base, cacheDir: cache, onCase: (item) => seen.push(item.name ?? item.pkg) });
+    const rows = await runStudy(cases, { base, cacheDir: cache, ...REPLAY_OPTIONS, onCase: (item) => seen.push(item.name ?? item.pkg) });
     assert.deepEqual(seen, ['shop: easydate 2 → 3', 'no recordings']);
     const [shop, missing] = rows as [StudyRow, StudyRow];
     assert.equal(shop.verdict, 'review');
