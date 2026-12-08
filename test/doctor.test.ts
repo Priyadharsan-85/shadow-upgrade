@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { doctorChecks, doctorCommand, scriptsReplacingNodeOptions, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
+import { doctorChecks, doctorCommand, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -93,6 +93,27 @@ describe('doctor', () => {
       ['test', 'test:ci'],
     );
     assert.deepEqual(scriptsReplacingNodeOptions(undefined), []);
+  });
+
+  it('knows which scripts a command runs', () => {
+    // The study's matlab-nuxt-app: typecheck scripts replace NODE_OPTIONS, the test script does not.
+    const scripts = {
+      pretest: 'npm run build',
+      test: 'vitest',
+      posttest: 'echo done',
+      build: 'tsc && npm run copy',
+      copy: 'cp -r a b',
+      'typecheck:ci': 'NODE_OPTIONS=--max-old-space-size=4096 vue-tsc',
+      loop: 'npm run loop',
+    };
+    assert.deepEqual(scriptsRunBy('npm test -- --run', scripts), ['build', 'copy', 'posttest', 'pretest', 'test']);
+    assert.deepEqual(scriptsRunBy('npm run typecheck:ci', scripts), ['typecheck:ci']);
+    assert.deepEqual(scriptsRunBy('yarn test', scripts), scriptsRunBy('npm t', scripts));
+    assert.deepEqual(scriptsRunBy('pnpm run copy', scripts), ['copy']);
+    assert.deepEqual(scriptsRunBy('npm run loop', scripts), ['loop'], 'a script that calls itself is visited once');
+    assert.deepEqual(scriptsRunBy('node app.js', scripts), [], 'not a script');
+    assert.deepEqual(scriptsRunBy('npm run missing', scripts), []);
+    assert.deepEqual(scriptsRunBy('npm test', undefined), []);
   });
 
   it('warns about it in the checks', () => {
