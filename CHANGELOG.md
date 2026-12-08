@@ -6,6 +6,11 @@
   replaces `NODE_OPTIONS`, even ones the recorded command never runs. It now names
   only the scripts the command runs (with their `pre`/`post` scripts and the
   scripts they call with `npm run`). Found by the upgrade study. (#117)
+- Fixed: a package that was loaded but never called made `record` print
+  `0 calls … in 0 session(s)` instead of "no calls were recorded" with its hints, and
+  the study counted such a project as recorded. The study's results now list why
+  calls were not compared, per upgrade, and `docs/study.md` shows how to keep the
+  recordings. Found by the first run of the study. (#119)
 
 ## 0.13.0 (2026-12-08)
 
