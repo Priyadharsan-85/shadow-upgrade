@@ -6,7 +6,7 @@
  * project's code itself. Replays run sandboxed, as in `check`.
  */
 import path from 'node:path';
-import { analyze, type AnalyzeOptions, type Report, type Totals, type Verdict } from './analyze';
+import { analyze, type AnalyzeOptions, type ReasonCount, type Report, type Totals, type Verdict } from './analyze';
 import type { Source } from './replay/install';
 
 export interface StudyCase {
@@ -32,6 +32,8 @@ export interface StudyRow {
   totals?: Totals;
   /** Labels of the changed groups, most severe first. */
   changes: string[];
+  /** Why calls were not compared, most common first (the report's `reasons`). */
+  reasons?: ReasonCount[];
   durationMs?: number;
   /** Why the case could not be checked. */
   error?: string;
@@ -99,6 +101,7 @@ export async function runStudy(cases: StudyCase[], options: StudyOptions): Promi
         verdict: report.verdict,
         totals: report.totals,
         changes: report.groups.map((group) => group.label),
+        ...(report.reasons ? { reasons: report.reasons } : {}),
         durationMs: report.durationMs,
       });
     } catch (error) {
@@ -133,5 +136,16 @@ export function studyMarkdown(rows: StudyRow[]): string {
     `${rows.length} upgrade${rows.length === 1 ? '' : 's'}, ${done.length} checked, ${flagged} with behaviour changes. ` +
       `${sum('compared')} calls compared, ${sum('changed')} changed, ${sum('unstable')} unstable, ${sum('skipped') + sum('unreachable')} not replayed.`,
   );
+  // Why calls were not compared, per case: the first thing to look at when a column is large.
+  const explained = done.filter((row) => row.reasons && row.reasons.length > 0);
+  if (explained.length > 0) {
+    lines.push('', '### Why calls were not compared', '');
+    for (const row of explained) {
+      lines.push(`- **${cell(row.name)}**`);
+      for (const reason of (row.reasons ?? []).slice(0, 5)) {
+        lines.push(`  - ${reason.status === 'unstable' ? 'unstable' : 'not replayed'} (${reason.calls}): ${cell(reason.reason)}`);
+      }
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
