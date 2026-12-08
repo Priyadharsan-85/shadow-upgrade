@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: when nothing was recorded, `record` named every package.json script that
+  replaces `NODE_OPTIONS`, even ones the recorded command never runs. It now names
+  only the scripts the command runs (with their `pre`/`post` scripts and the
+  scripts they call with `npm run`). Found by the upgrade study. (#117)
+
 ## 0.13.0 (2026-12-08)
 
 - **Breaking:** `check`, `review` and `analyze()` refuse to replay on a Node without
