@@ -61,5 +61,14 @@ describe('study', () => {
     assert.match(markdown, /\| a\\\|b \| `easydate` 2\.0\.0 → 3\.0\.0 \| review \| 2 \| 1 \| 1 \| 0 \| `easydate\.format\(\)` \|/);
     assert.match(markdown, /\| broken \| `x` \| error \|/);
     assert.match(markdown, /2 upgrades, 1 checked, 1 with behaviour changes\. 2 calls compared, 1 changed, 1 unstable, 0 not replayed\./);
+    assert.doesNotMatch(markdown, /Why calls were not compared/, 'no section without reasons');
+  });
+
+  it('says why calls were not compared, per case', () => {
+    const totals = { recorded: 3, compared: 1, same: 1, changed: 0, minor: 0, noise: 0, unstable: 0, skipped: 2, unreachable: 0 };
+    const markdown = studyMarkdown([
+      { name: 'site', pkg: 'marked', from: '1.0.0', to: '1.1.0', verdict: 'safe', totals, changes: [], reasons: [{ status: 'skipped', reason: 'arguments contain functions or promises', calls: 2 }] },
+    ]);
+    assert.match(markdown, /### Why calls were not compared\n\n- \*\*site\*\*\n {2}- not replayed \(2\): arguments contain functions or promises/);
   });
 });
