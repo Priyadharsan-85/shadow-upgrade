@@ -515,3 +515,25 @@ describe('recording through a script that replaces NODE_OPTIONS', () => {
     assert.match(result.stderr, /no calls were recorded/);
   });
 });
+
+describe('recording when only scripts the command does not run replace NODE_OPTIONS', () => {
+  let app: string;
+
+  before(() => {
+    app = tempDir('node-options-other');
+    fs.writeFileSync(
+      path.join(app, 'package.json'),
+      JSON.stringify({ name: 'shop', private: true, scripts: { test: 'node app.js', 'typecheck:ci': 'NODE_OPTIONS=--no-warnings tsc' }, dependencies: { easydate: '^2.0.0' } }),
+    );
+    // The app never loads easydate, so nothing is recorded, for a reason unrelated to NODE_OPTIONS.
+    fs.writeFileSync(path.join(app, 'app.js'), "console.log('no dates today');\n");
+  });
+
+  after(() => removeDir(app));
+
+  it('does not blame a script that did not run', () => {
+    const result = cli(['record', '-p', 'easydate', '--', 'npm', 'test'], app);
+    assert.match(result.stderr, /no calls were recorded/);
+    assert.doesNotMatch(result.stderr, /typecheck:ci/);
+  });
+});
