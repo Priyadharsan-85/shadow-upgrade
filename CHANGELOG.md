@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (2026-12-08)
 
 - **Breaking:** `check`, `review` and `analyze()` refuse to replay on a Node without
   the stable permission model (before 22.13 / 23.5, for example Node 20),
