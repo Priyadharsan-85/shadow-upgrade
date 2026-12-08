@@ -50,6 +50,18 @@ upgrade and writes `study/cases.json`, `study/results.md` and
 `study/results.json`. CI builds this image and runs it on a sample project on
 every change, so the container keeps working.
 
+The results say, for each upgrade, why calls were not compared (the same
+reasons as a report). A project whose tests loaded the package but never called
+it counts as "no calls recorded", not as a result.
+
+The clones and recordings live in `/work` inside the container and are deleted
+with it. To keep them, for example to look at a recording or re-run one check,
+mount a folder there too:
+
+```bash
+docker run --rm -v "$PWD/study:/study" -v "$PWD/.study-work:/work" shadow-study
+```
+
 Without Docker, `scripts/study-collect.js` does the recording directly; run it
 only in a throwaway VM, not on a machine with secrets:
 
