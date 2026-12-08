@@ -130,7 +130,8 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
   ctx.stderr(`shadow-upgrade: recording ${packages.join(', ')} into ${displayPath(dir, ctx.cwd)}\n`);
   const code = await run(commandLine(command), ctx.cwd, env);
 
-  const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg));
+  // A package that was loaded but never called leaves an empty version folder: that is "nothing recorded".
+  const recorded = listRecorded(dir).filter((entry) => packages.includes(entry.pkg) && entry.calls > 0);
   if (recorded.length === 0) {
     // The most specific cause first: a script that replaces the NODE_OPTIONS the recorder is loaded with.
     // Only the scripts this command runs: others cannot have replaced the preload.
