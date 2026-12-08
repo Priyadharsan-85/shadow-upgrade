@@ -26,6 +26,8 @@ describe('collecting the study recordings', () => {
     fs.cpSync(fixture('easydate-2'), path.join(origin, 'node_modules', 'easydate'), { recursive: true });
     fs.writeFileSync(path.join(origin, 'package.json'), JSON.stringify({ name: 'shop', private: true, dependencies: { easydate: '^2.0.0' } }));
     fs.writeFileSync(path.join(origin, 'app.js'), "const easydate = require('easydate');\nconsole.log(easydate.format(Date.UTC(2026, 11, 5)));\n");
+    // Loads easydate but never calls it, as agenda's tests did with luxon in the first study.
+    fs.writeFileSync(path.join(origin, 'load-only.js'), "require('easydate');\n");
     git('add', '-A', '-f');
     git('commit', '-q', '-m', 'before the upgrade');
     commit = git('rev-parse', 'HEAD');
@@ -42,12 +44,13 @@ describe('collecting the study recordings', () => {
       { name: 'shop: easydate 2 → 3', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node app.js && node app.js', install: '' },
       { name: 'missing commit', repo: origin, commit: 'deadbeef', package: 'easydate', to: '3.0.0', test: 'node app.js', install: '' },
       { name: 'nothing recorded', repo: origin, commit, package: 'dayjs', to: '2.0.0', test: 'node app.js', install: '' },
+      { name: 'loaded, never called', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node load-only.js', install: '' },
     ]);
     const casesFile = path.join(work, 'cases.json');
     const seen: string[] = [];
     const result = collectRecordings(projects, { work, casesFile, cli: CLI, onProject: (project) => seen.push(project.name ?? '') });
 
-    assert.deepEqual(seen, ['shop: easydate 2 → 3', 'missing commit', 'nothing recorded']);
+    assert.deepEqual(seen, ['shop: easydate 2 → 3', 'missing commit', 'nothing recorded', 'loaded, never called']);
     assert.deepEqual(result.cases, [{ name: 'shop: easydate 2 → 3', pkg: 'easydate', dir: 'shop-easydate-2-3/.shadow', to: '3.0.0' }]);
     assert.ok(fs.existsSync(path.join(work, 'shop-easydate-2-3', '.shadow', 'recordings', 'easydate@2.0.0')));
     assert.deepEqual(
@@ -55,6 +58,7 @@ describe('collecting the study recordings', () => {
       [
         ['missing commit', 'checkout'],
         ['nothing recorded', 'record'],
+        ['loaded, never called', 'record'],
       ],
     );
     assert.match(result.problems[1]?.message ?? '', /^no calls to dayjs were recorded/);
