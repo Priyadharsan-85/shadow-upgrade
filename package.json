@@ -1,6 +1,6 @@
 {
   "name": "shadow-upgrade",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Record how your app really uses a dependency, replay those exact calls against the new version, and catch silent breaking changes before you merge the upgrade.",
   "license": "MIT",
   "author": "G Priyadharsan",
