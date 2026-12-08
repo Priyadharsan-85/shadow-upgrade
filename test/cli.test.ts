@@ -537,3 +537,22 @@ describe('recording when only scripts the command does not run replace NODE_OPTI
     assert.doesNotMatch(result.stderr, /typecheck:ci/);
   });
 });
+
+describe('recording a package that is loaded but never called', () => {
+  let app: string;
+
+  before(() => {
+    app = tempDir('load-only');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'shop', private: true, dependencies: { easydate: '^2.0.0' } }));
+    fs.writeFileSync(path.join(app, 'load-only.js'), "require('easydate');\n");
+  });
+
+  after(() => removeDir(app));
+
+  it('says nothing was recorded, with the hints, instead of "0 calls"', () => {
+    const result = cli(['record', '-p', 'easydate', '--', 'node', 'load-only.js'], app);
+    assert.match(result.stderr, /no calls were recorded/);
+    assert.doesNotMatch(result.stderr, /0 calls/);
+  });
+});
