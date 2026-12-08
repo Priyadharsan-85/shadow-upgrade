@@ -145,7 +145,8 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
     // The test command is one argument, so `npm run build && npm test` runs entirely under the recorder.
     const recordingsDir = path.join(dir, '.shadow');
     const recorded = exec(`node ${quoteShellArg(options.cli)} record -p ${quoteShellArg(project.package)} --dir ${quoteShellArg(recordingsDir)} -- ${quoteShellArg(project.test)}`, dir, timeoutMs);
-    if (!listRecorded(recordingsDir).some((entry) => entry.pkg === project.package)) {
+    // A package that was loaded but never called leaves a version folder with no calls: nothing to compare.
+    if (!listRecorded(recordingsDir).some((entry) => entry.pkg === project.package && entry.calls > 0)) {
       fail('record', `no calls to ${project.package} were recorded (exit code ${recorded.status ?? 'timeout'}): ${tail(recorded.output)}`);
       continue;
     }
