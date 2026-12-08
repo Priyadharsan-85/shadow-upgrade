@@ -71,6 +71,41 @@ function endOfLifeCheck(major: number, today: Date): DoctorCheck | undefined {
   return { status: 'warn', message: `Node ${major} reached end of life on ${end} and gets no security fixes${advice}` };
 }
 
+/** `npm test`, `npm run build`, `yarn lint`, `pnpm run x` → the script name; undefined for other commands. */
+function scriptOf(command: string): string | undefined {
+  const words = command.trim().split(/\s+/);
+  const [tool, first, second] = words;
+  if (!tool || !first) return undefined;
+  const manager = tool.replace(/(\.cmd|\.exe)$/i, '');
+  if (!['npm', 'yarn', 'pnpm'].includes(manager)) return undefined;
+  if (['test', 't', 'tst'].includes(first)) return 'test';
+  if (['start', 'stop', 'restart'].includes(first)) return first;
+  if (['run', 'run-script', 'rum', 'urn'].includes(first)) return second?.startsWith('-') ? undefined : second;
+  // yarn and pnpm run scripts by name: `yarn lint`, `pnpm build`.
+  return manager !== 'npm' && !first.startsWith('-') ? first : undefined;
+}
+
+/**
+ * The package.json scripts a command runs: the script it names, its `pre` and
+ * `post` scripts, and the scripts those call with `npm run` (or yarn / pnpm),
+ * followed through. Empty when the command does not run a script.
+ */
+export function scriptsRunBy(command: string, scripts: unknown): string[] {
+  if (typeof scripts !== 'object' || scripts === null) return [];
+  const all = scripts as Record<string, unknown>;
+  const found = new Set<string>();
+  const visit = (name: string | undefined) => {
+    if (!name || found.has(name) || typeof all[name] !== 'string') return;
+    found.add(name);
+    visit(`pre${name}`);
+    visit(`post${name}`);
+    // Scripts chained inside this one: `npm run build && vitest`.
+    for (const part of (all[name] as string).split(/&&|\|\||;|\|/)) visit(scriptOf(part));
+  };
+  visit(scriptOf(command));
+  return [...found].sort();
+}
+
 /**
  * The package.json scripts that set NODE_OPTIONS without keeping its current
  * value (`NODE_OPTIONS=--flag jest`, `cross-env NODE_OPTIONS=… vitest`). The
