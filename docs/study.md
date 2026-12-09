@@ -92,7 +92,11 @@ repos/<owner>/<repo>/pulls/<number> -q .base.sha`):
 - there is a root `package-lock.json`, so `npm ci` installs exactly what the
   project ran,
 - `scripts.test` runs real tests, and does not wait in watch mode (use
-  `npm test -- --run` for a bare `vitest`).
+  `npm test -- --run` for a bare `vitest`),
+- the tests run in a plain Node container: no database or other service
+  (MongoDB, Redis…) and no other toolchain (Java, Python builds),
+- the tests use the package. A package only used by build or docs tooling is
+  never called by the tests.
 
 About one candidate in seven passed these checks in the first search. Prefer
 libraries that compute things (dates, versions, parsing, math), where a changed
