@@ -71,6 +71,29 @@ function endOfLifeCheck(major: number, today: Date): DoctorCheck | undefined {
   return { status: 'warn', message: `Node ${major} reached end of life on ${end} and gets no security fixes${advice}` };
 }
 
+/** The line to add to a Jest config so its tests are recorded. */
+export const JEST_SETUP_HINT = 'add "setupFilesAfterEnv": ["shadow-upgrade/jest"] to the Jest config, so its tests are recorded (Jest loads modules without Node\'s loader)';
+
+const JEST_CONFIGS = ['jest.config.js', 'jest.config.cjs', 'jest.config.mjs', 'jest.config.ts', 'jest.config.json'];
+
+/**
+ * Whether the given scripts (or command) run Jest while the project's Jest
+ * config does not load `shadow-upgrade/jest`: package.json `jest`, or a
+ * jest.config.* file mentioning it.
+ */
+export function jestNeedsSetup(cwd: string, manifest: Record<string, unknown> | undefined, commands: string[]): boolean {
+  if (!commands.some((command) => /(^|[\s/])jest(\s|$)/.test(command))) return false;
+  if (JSON.stringify(manifest?.jest ?? '').includes('shadow-upgrade/jest')) return false;
+  for (const file of JEST_CONFIGS) {
+    try {
+      if (fs.readFileSync(path.join(cwd, file), 'utf8').includes('shadow-upgrade/jest')) return false;
+    } catch {
+      // no such config file
+    }
+  }
+  return true;
+}
+
 /** `npm test`, `npm run build`, `yarn lint`, `pnpm run x` → the script name; undefined for other commands. */
 function scriptOf(command: string): string | undefined {
   const words = command.trim().split(/\s+/);
@@ -176,6 +199,10 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
         message: `the ${overriding.join(', ')} script${overriding.length === 1 ? ' sets' : 's set'} NODE_OPTIONS, which replaces the recorder's preload: keep the existing value, e.g. NODE_OPTIONS="$NODE_OPTIONS --max-old-space-size=4096"`,
       });
     }
+    // `npm test` runs Jest, which needs its setup file to be recorded.
+    const scripts = (manifest.scripts ?? {}) as Record<string, unknown>;
+    const testCommands = scriptsRunBy('npm test', scripts).map((name) => String(scripts[name]));
+    if (jestNeedsSetup(env.cwd, manifest, testCommands)) checks.push({ status: 'warn', message: `npm test runs Jest: ${JEST_SETUP_HINT}` });
     const lockfile = LOCKFILES.find((file) => fs.existsSync(path.join(env.cwd, file)));
     checks.push(
       lockfile
