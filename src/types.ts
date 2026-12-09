@@ -75,6 +75,17 @@ export interface CallbackLog {
   calls: CallbackInvocation[];
 }
 
+/**
+ * The answers a callback registered by an earlier call gave while a later call
+ * ran: `marked.use({ renderer })` stores the renderer, and `marked.parse()` calls
+ * it. `record` and `callback` name where it was registered: that call's id
+ * (same session) and the callback's index in its `callbacks`.
+ */
+export interface LaterCallbackLog extends CallbackLog {
+  record: number;
+  callback: number;
+}
+
 /** Which function was called. */
 export type Target =
   /** A function reached from the module's exports, e.g. `require('pkg').a.b()`. */
@@ -109,6 +120,8 @@ export interface CallRecord {
    * what it returned. Replay answers the same questions with the same answers.
    */
   callbacks?: CallbackLog[];
+  /** Answers of callbacks registered by earlier calls, given while this call ran. */
+  laterCallbacks?: LaterCallbackLog[];
   outcome: Outcome;
   /** False when the arguments cannot be reconstructed (callbacks, promises...). */
   replayable: boolean;
