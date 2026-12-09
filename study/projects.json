@@ -16,28 +16,12 @@
     "test": "npm test"
   },
   {
-    "name": "locate-java-home: semver 7.8.5 → 7.8.6",
-    "repo": "https://github.com/viperproject/locate-java-home.git",
-    "commit": "c21611416c5616359bf1f6ffc9a5666f4da233a2",
-    "package": "semver",
-    "to": "7.8.6",
-    "test": "npm test"
-  },
-  {
     "name": "weather: luxon 1.22.2 → 1.28.1",
     "repo": "https://github.com/napolux/weather.git",
     "commit": "98f94c6c9830dd786bd5a33000fa7287066e8f4a",
     "package": "luxon",
     "to": "1.28.1",
     "test": "CI=true npm test"
-  },
-  {
-    "name": "agenda: luxon 2.5.0 → 3.7.2",
-    "repo": "https://github.com/shakefu/agenda.git",
-    "commit": "7b212ad00490b6cc92cfa6a4a5008c3b1263fa90",
-    "package": "luxon",
-    "to": "3.7.2",
-    "test": "npm test"
   },
   {
     "name": "canvas-jenzabar-integration: luxon 1.26.0 → 1.28.1",
@@ -59,14 +43,6 @@
     "name": "staticreturn.github.io: marked 18.3.0 → 18.4.0",
     "repo": "https://github.com/StaticReturn/staticreturn.github.io.git",
     "commit": "5855d59160de65ca4ad94979af6f36f9aedc5682",
-    "package": "marked",
-    "to": "18.4.0",
-    "test": "npm test"
-  },
-  {
-    "name": "node-ldapjs-promise: marked 18.3.0 → 18.4.0",
-    "repo": "https://github.com/wslyhbb/node-ldapjs-promise.git",
-    "commit": "42373f1f6e812909c8fbcbdb1092a48033eef446",
     "package": "marked",
     "to": "18.4.0",
     "test": "npm test"
