@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.1 (2026-12-09)
 
 - Fixed: when nothing was recorded, `record` named every package.json script that
   replaces `NODE_OPTIONS`, even ones the recorded command never runs. It now names
