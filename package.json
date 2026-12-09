@@ -31,6 +31,7 @@
       "default": "./dist/index.js"
     },
     "./register": "./dist/recorder/register.js",
+    "./jest": "./dist/jest.js",
     "./package.json": "./package.json"
   },
   "bin": {
