@@ -85,6 +85,13 @@ easydate.formatLater = async (input) => easydate.format(await input);
 
 easydate.eachDay = (start, days, fn) => Array.from({ length: days }, (_, i) => fn(easydate(start).add(i).format()));
 
+/** Registers a formatter, like a plugin: formatWith() calls it later with the formatted date. */
+const formatters = {};
+easydate.addFormatter = (name, fn) => {
+  formatters[name] = fn;
+};
+easydate.formatWith = (name, input) => formatters[name](easydate(input).format());
+
 /** Keeps the days for which the async check resolves to true. */
 easydate.filterDays = async (start, days, check) => {
   const kept = [];
