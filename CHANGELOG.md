@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (2026-12-09)
 
 - Tests run with **Vitest** are recorded, including ES module and TypeScript app
   code: its module runner imports dependencies by file path from its own files,
