@@ -16,6 +16,7 @@ import { createRedactor } from '../redact';
 import { RECORDING_FORMAT, type SessionMeta } from '../types';
 import { loadConfig, type RecorderConfig } from './config';
 import { newSessionId, RecordingStore } from './store';
+import { isPathSpecifier, isRunnerLoader, packageSpecifier } from './specifiers';
 import { Recorder } from './wrap';
 
 type LoadFunction = (request: string, parent: NodeModule | undefined, isMain: boolean) => unknown;
@@ -73,6 +74,20 @@ export function esmShimSource(id: number, names: readonly string[]): string {
     lines.push(`const v${i} = recorded[${JSON.stringify(name)}];`, `export { v${i} as ${JSON.stringify(name)} };`);
   });
   return `${lines.join('\n')}\n`;
+}
+
+/** The file a bare `import '<name>'` resolves to from the same importer, or undefined. */
+function entryFileOf(
+  name: string,
+  context: ResolveContext,
+  nextResolve: (specifier: string, context: ResolveContext) => ResolveResult,
+): string | undefined {
+  try {
+    const entry = nextResolve(name, context);
+    return entry.url.startsWith('file:') ? fileURLToPath(entry.url) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isApplicationFile(file: string | undefined, config: RecorderConfig): boolean {
@@ -227,18 +242,24 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
         try {
           // require() is handled by the Module._load hook above.
           if (context.conditions?.includes('require')) return result;
-          const name = packageNameOf(specifier);
-          if (!name || !tracked.has(name) || !result.url.startsWith('file:')) return result;
+          if (!result.url.startsWith('file:')) return result;
+          // A file path inside node_modules/<package>/ is that package too: Vitest's module
+          // runner imports dependencies as /app/node_modules/<package>/index.js.
+          const byPath = isPathSpecifier(specifier) ? owningPackage(fileURLToPath(result.url)) : undefined;
+          const name = byPath ?? packageNameOf(specifier);
+          if (!name || !tracked.has(name)) return result;
           const parentFile = context.parentURL?.startsWith('file:') ? fileURLToPath(context.parentURL) : undefined;
           if (!parentFile) return result;
-          if (!isApplicationFile(parentFile, config)) {
+          if (!isApplicationFile(parentFile, config) && !isRunnerLoader(parentFile)) {
             logNotApplicationCode(name, parentFile);
             return result;
           }
-          const key = `${result.url}\0${specifier}`;
+          // Recorded under a name replay can load: the package, or <package>/<file> for another file.
+          const recordedAs = byPath ? packageSpecifier(fileURLToPath(result.url), name, entryFileOf(name, context, nextResolve)) : specifier;
+          const key = `${result.url}\0${recordedAs}`;
           let url = shimUrls.get(key);
           if (!url) {
-            url = buildShim(name, specifier, fileURLToPath(result.url));
+            url = buildShim(name, recordedAs, fileURLToPath(result.url));
             if (!url) return result;
             shimUrls.set(key, url);
           }
