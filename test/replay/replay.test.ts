@@ -185,6 +185,23 @@ describe('replay', () => {
     assert.equal(rejected?.kind === 'throw' && (rejected.error as { $t: string; message?: string }).message, 'offline');
   });
 
+  it('answers callbacks registered by an earlier call, and sees what the new version asks them', async () => {
+    const calls: CallRecord[] = [];
+    const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'registered', sink: (r) => calls.push(r) });
+    const easydate = recorder.wrapModule(loadFixture('easydate-2'), 'easydate');
+    // Like marked.use({ renderer }) and then marked.parse(): registered once, called later.
+    easydate.addFormatter('invoice', (day: string) => `Invoice date: ${day}`);
+    assert.equal(easydate.formatWith('invoice', Date.UTC(2026, 11, 5)), 'Invoice date: 05/12/2026');
+    const formatWith = calls.find((r) => r.target.kind === 'export' && r.target.path[0] === 'formatWith') as CallRecord;
+    assert.equal(formatWith.laterCallbacks?.length, 1);
+
+    const [onV2, onV3] = await Promise.all([replay({ installDir: v2Dir, records: calls }), replay({ installDir: v3Dir, records: calls })]);
+    assert.deepEqual(onV2.outcomes.get(recordKey(formatWith)), { kind: 'return', value: 'Invoice date: 05/12/2026' }, 'the same version gets the same answer');
+    const v3 = onV3.outcomes.get(recordKey(formatWith));
+    assert.equal(v3?.kind, 'skipped');
+    assert.deepEqual(v3?.kind === 'skipped' && v3.asked, { callback: 0, args: ['12/05/2026'] }, 'v3 asks the registered formatter about the new format');
+  });
+
   it('answers async callbacks with promises that settle as recorded', async () => {
     const calls: CallRecord[] = [];
     const recorder = new Recorder({ pkg: 'easydate', version: '2.0.0', session: 'async-cb', sink: (r) => calls.push(r) });
