@@ -76,6 +76,13 @@ Important details:
   When the old version answered everything, `classify` turns that into a
   `callback` difference: the call is reported as changed. When the old version
   could not be answered either, nothing is known and the call stays skipped.
+- **Registered callbacks are logged where they are used.** A library may keep a
+  callback and call it during a later call (`marked.use({ renderer })`, then
+  `marked.parse()`). The recorder remembers which call registered each
+  callback; when the library calls it while another recorded call runs, the
+  answer goes into that call's `laterCallbacks`, and replay answers from there.
+  The first run of the upgrade study found this: one project's 102 `parse()`
+  calls could not be replayed before, and all 264 of its calls are compared now.
 
 ### Encoding values
 
