@@ -101,6 +101,8 @@ export class ReplaySession {
   private readonly encodeOptions: EncodeOptions;
   /** The first question a callback stand-in could not answer during the current call. */
   private unanswered: { callback: number; args: Encoded[] } | undefined;
+  /** The record being replayed, so callbacks registered earlier answer from its `laterCallbacks`. */
+  private current: CallRecord | undefined;
 
   constructor(private readonly job: Pick<ReplayJob, 'installDir' | 'callTimeoutMs' | 'redaction'>) {
     this.requireFromSandbox = createRequire(path.join(job.installDir, 'package.json'));
@@ -169,15 +171,34 @@ export class ReplaySession {
   private callbackStandIn(record: CallRecord, id: number, live: (id: number) => unknown): (...args: unknown[]) => unknown {
     const log = record.callbacks?.[id];
     if (!log) throw new Error(`callback #${id} has no recorded answers`);
-    const keys = log.calls.map((call) => JSON.stringify(call.args));
-    const used = new Set<number>();
+    // Keys and used answers per list of answers: the registering call's own, or a later call's.
+    const keysOf = new WeakMap<object, string[]>();
+    const usedOf = new WeakMap<object, Set<number>>();
     const encodeArgs = (args: unknown[]): Encoded[] => args.map((arg) => encode(arg, { ...this.encodeOptions, ...CALLBACK_ARG_LIMITS }).value);
     return (...args: unknown[]) => {
+      // Registered earlier and called during a later call (`use()` then `parse()`):
+      // answer from what it answered during that later call.
+      const current = this.current;
+      const later =
+        current && current !== record && current.session === record.session
+          ? current.laterCallbacks?.find((entry) => entry.record === record.id && entry.callback === id)
+          : undefined;
+      const calls = later?.calls ?? log.calls;
+      let keys = keysOf.get(calls);
+      if (!keys) {
+        keys = calls.map((call) => JSON.stringify(call.args));
+        keysOf.set(calls, keys);
+      }
+      let used = usedOf.get(calls);
+      if (!used) {
+        used = new Set<number>();
+        usedOf.set(calls, used);
+      }
       const asked = encodeArgs(args);
       const key = JSON.stringify(asked);
       let index = keys.findIndex((candidate, i) => !used.has(i) && candidate === key);
       if (index < 0) index = keys.indexOf(key);
-      const call = log.calls[index];
+      const call = calls[index];
       if (!call) {
         this.unanswered ??= { callback: id, args: asked };
         throw new UnansweredCallback(UNANSWERED);
@@ -215,7 +236,13 @@ export class ReplaySession {
     }
 
     this.unanswered = undefined;
-    const outcome = await this.run(record, base, args);
+    this.current = record;
+    let outcome: Outcome;
+    try {
+      outcome = await this.run(record, base, args);
+    } finally {
+      this.current = undefined;
+    }
     // The library may have caught the error: whatever it did next is not comparable.
     return this.unanswered ? { kind: 'skipped', reason: UNANSWERED, asked: this.unanswered } : outcome;
   }
