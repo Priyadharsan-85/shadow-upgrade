@@ -408,7 +408,10 @@ console.log(renderMarkdown(report));
   `{ hooks: { onDay: fn } }`), are callbacks too: the library gets a copy of
   those objects for recorded calls. Async callbacks and promise arguments are
   replayed as promises that settle as the recorded ones did, as long as the
-  library waited for them. Functions nested deeper than that are not replayed.
+  library waited for them. Callbacks a library stores and calls later
+  (`marked.use({ renderer })` and then `marked.parse()`) are answered from
+  what they answered in that later call, when it calls them synchronously.
+  Functions nested deeper than that are not replayed.
 - **Replay is sandboxed with Node's permission model**, so it needs Node
   22.13+ or 23.5+ (recording works on Node 20; `--no-sandbox` replays
   unconfined on older Node): replayed
