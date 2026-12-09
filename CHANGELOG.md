@@ -8,8 +8,13 @@
   Found by the upgrade study, where Vitest projects recorded nothing. CI records a
   real Vitest project and checks an upgrade. Call sites in files Vitest transforms
   can point a few lines off. (#110)
-
-## Unreleased
+- Tests run with **Jest** are recorded: add
+  `"setupFilesAfterEnv": ["shadow-upgrade/jest"]` to the Jest config. Jest loads
+  modules without Node's loader, so the setup file replaces each recorded package
+  in Jest's registry with its recording proxy; it does nothing when not recording.
+  `doctor` and `record` say when a script runs Jest without it. Found by the
+  upgrade study, where Jest projects recorded nothing. CI records a real Jest
+  project and checks an upgrade. (#110)
 
 - Callbacks that a library stores and calls later, such as plugins and hooks
   (`marked.use({ renderer })`, then `marked.parse()`), are recorded and replayed.
