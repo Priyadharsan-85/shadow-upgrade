@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { doctorChecks, doctorCommand, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
+import { doctorChecks, doctorCommand, jestNeedsSetup, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -114,6 +114,33 @@ describe('doctor', () => {
     assert.deepEqual(scriptsRunBy('node app.js', scripts), [], 'not a script');
     assert.deepEqual(scriptsRunBy('npm run missing', scripts), []);
     assert.deepEqual(scriptsRunBy('npm test', undefined), []);
+  });
+
+  it('knows when Jest runs without the shadow-upgrade setup file', () => {
+    const dir = tempDir('jest-config');
+    try {
+      assert.equal(jestNeedsSetup(dir, {}, ['jest --ci']), true);
+      assert.equal(jestNeedsSetup(dir, {}, ['npx jest']), true);
+      assert.equal(jestNeedsSetup(dir, {}, ['node_modules/.bin/jest']), true);
+      assert.equal(jestNeedsSetup(dir, {}, ['vitest run', 'mocha']), false, 'not Jest');
+      assert.equal(jestNeedsSetup(dir, {}, ['jest-runner-eslint']), false, 'a name that only contains jest');
+      assert.equal(jestNeedsSetup(dir, { jest: { setupFilesAfterEnv: ['shadow-upgrade/jest'] } }, ['jest']), false, 'set in package.json');
+      fs.writeFileSync(path.join(dir, 'jest.config.js'), "module.exports = { setupFilesAfterEnv: ['shadow-upgrade/jest'] };\n");
+      assert.equal(jestNeedsSetup(dir, {}, ['jest']), false, 'set in jest.config.js');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('warns when npm test runs Jest without the setup file', () => {
+    const manifest = path.join(project, 'package.json');
+    const original = fs.readFileSync(manifest, 'utf8');
+    try {
+      fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(original), scripts: { test: 'jest --ci' } }));
+      assert.ok(summary(doctorChecks(env())).some((line) => line.startsWith('warn: npm test runs Jest: add "setupFilesAfterEnv": ["shadow-upgrade/jest"]')));
+    } finally {
+      fs.writeFileSync(manifest, original);
+    }
   });
 
   it('warns about it in the checks', () => {

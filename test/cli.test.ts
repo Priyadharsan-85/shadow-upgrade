@@ -606,3 +606,21 @@ describe('recording through a test runner that imports packages by file path (Vi
     assert.match(result.stdout, /compared 1 · same 0 · changed 1/);
   });
 });
+
+describe('recording a project tested with Jest, without the setup file', () => {
+  let app: string;
+
+  before(() => {
+    app = tempDir('jest-hint');
+    // Jest itself is not needed: without the setup file nothing is recorded either way.
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'shop', private: true, scripts: { test: 'jest --ci' }, dependencies: { easydate: '^2.0.0' } }));
+  });
+
+  after(() => removeDir(app));
+
+  it('says to add the setup file', () => {
+    const result = cli(['record', '-p', 'easydate', '--', 'npm', 'test'], app);
+    assert.match(result.stderr, /this runs Jest: add "setupFilesAfterEnv": \["shadow-upgrade\/jest"\] to the Jest config/);
+    assert.match(result.stderr, /no calls were recorded/);
+  });
+});
