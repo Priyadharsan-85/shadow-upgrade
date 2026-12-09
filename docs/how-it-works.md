@@ -37,6 +37,16 @@ at import time, so there is no later read to record; they are passed through.
 worker loads the package with `require()` and calls the namespace's default
 export for an empty path.
 
+Test runners can load packages differently. Vitest's module runner imports a
+dependency by its file path (`/app/node_modules/easydate/index.js`), from its
+own files in node_modules. The hook treats a path inside
+`node_modules/<tracked package>/` as that package (recorded as `easydate`, or
+`easydate/<file>` for a file other than the main entry), and an import made by
+the runner's loader (`vite-node`, `vitest`, `@vitest/*`) as one from
+application code. For files Vitest transforms (ES modules, TypeScript), the
+recorded call site points into the transformed file, so its line can be off by
+a few lines.
+
 ### What a proxy does
 
 | Access | Behaviour |
