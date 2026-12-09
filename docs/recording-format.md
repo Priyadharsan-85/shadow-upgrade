@@ -52,6 +52,7 @@ other tools.
 | `time` | When the call was made, in epoch milliseconds |
 | `read` | Present and `true` when the app *read* a value instead of calling a function (see below) |
 | `callbacks` | Present when an argument is a callback (see below) |
+| `laterCallbacks` | Present when callbacks registered by earlier calls were called during this one (see below) |
 
 ### Callbacks
 
@@ -85,6 +86,23 @@ plain object or array argument, up to three levels down (`{ key: fn }`,
 `[step1, step2]`, `{ hooks: { onDay: fn } }`), is a callback too, so
 `{ "$t": "callback", "id": 0 }` can appear inside an argument; deeper functions
 are not replayable.
+
+Many libraries store a callback and call it later: `marked.use({ renderer })`
+keeps the renderer and `marked.parse()` calls it. Those answers are logged in
+the later call's `laterCallbacks`, one entry per registered callback it used:
+
+```json
+"laterCallbacks": [
+  { "record": 3, "callback": 0, "calls": [{ "args": ["# Title"], "outcome": { "kind": "return", "value": "<h1>Title</h1>" } }] }
+]
+```
+
+`record` is the id of the call that registered it (in the same session) and
+`callback` its index in that call's `callbacks`; `calls` is as above. Replay
+answers a registered callback from the `laterCallbacks` of the call being
+replayed, and from its own `callbacks` otherwise. Only calls made while the
+later call runs synchronously are logged; an async call that calls a registered
+callback after awaiting is not covered.
 
 ### Property reads
 
