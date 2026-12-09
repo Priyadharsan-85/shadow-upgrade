@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Tests run with **Vitest** are recorded, including ES module and TypeScript app
+  code: its module runner imports dependencies by file path from its own files,
+  which the recorder now recognises as the package and as application code.
+  Found by the upgrade study, where Vitest projects recorded nothing. CI records a
+  real Vitest project and checks an upgrade. Call sites in files Vitest transforms
+  can point a few lines off. (#110)
+
+## Unreleased
+
 - Callbacks that a library stores and calls later, such as plugins and hooks
   (`marked.use({ renderer })`, then `marked.parse()`), are recorded and replayed.
   Their answers are logged in the later call's new `laterCallbacks` field, and
