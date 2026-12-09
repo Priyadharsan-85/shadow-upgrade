@@ -86,6 +86,13 @@ export class Recorder {
   private readonly nestedCallbacks = new WeakMap<object, unknown[]>();
   /** For each app function: the calls currently logging it (innermost last). */
   private readonly activeCallbacks = new WeakMap<object, ActiveCallback[]>();
+  /** For each app function passed as a callback: the call that registered it, and its index there. */
+  private readonly registeredBy = new WeakMap<object, { record: number; callback: number }>();
+  /**
+   * The recorded call running right now, with the logs of callbacks that earlier
+   * calls registered and the library calls again during it.
+   */
+  private running: { record: CallRecord; state: ActiveCallback['state']; logs: Map<string, ActiveCallback> } | undefined;
   private readonly maxCalls: number;
   private readonly sample: number;
   private readonly random: () => number;
@@ -296,8 +303,16 @@ export class Recorder {
     if (site) record.callsite = site;
 
     const stopLogging = this.logCallbacks(record, [...callbackIds.keys()]);
+    // Callbacks registered by earlier calls (`use({ renderer })`) that the library calls during this one.
+    const later: NonNullable<Recorder['running']> = { record, state: { inexact: false, pending: 0 }, logs: new Map() };
     const finish = (outcome: Outcome) => {
       stopLogging();
+      if (later.state.pending > 0) later.state.problem ??= "a callback's promise had not settled when the call finished";
+      if (later.state.problem) {
+        record.replayable = false;
+        record.reason = later.state.problem;
+      }
+      if (later.state.inexact) record.exact = false;
       promises.closed = true;
       if (record.replayable && placeholders.some((placeholder) => !placeholder.settled)) {
         record.replayable = false;
@@ -308,15 +323,19 @@ export class Recorder {
     };
 
     let result: unknown;
+    const previous = this.running;
+    this.running = later;
     this.depth++;
     try {
       result = call();
     } catch (error) {
       this.depth--;
+      this.running = previous;
       finish({ kind: 'throw', error: encode(error, this.encodeOptions()).value });
       throw error;
     }
     this.depth--;
+    this.running = previous;
 
     if (!construct && isNativePromise(result)) {
       record.async = true;
@@ -470,7 +489,7 @@ export class Recorder {
     const proxy = new Proxy(fn, {
       apply(target, thisArg, args) {
         const stack = self.activeCallbacks.get(target);
-        const active = stack?.[stack.length - 1];
+        const active = stack?.[stack.length - 1] ?? self.laterLog(target);
         return active ? self.runLogged(active, target, thisArg, args) : Reflect.apply(target, thisArg, args);
       },
     });
@@ -479,9 +498,31 @@ export class Recorder {
     return proxy;
   }
 
+  /**
+   * The log for a callback that an earlier call registered, when the library
+   * calls it during the recorded call running now: kept in that call's
+   * `laterCallbacks`, under where the callback was registered.
+   */
+  private laterLog(original: object): ActiveCallback | undefined {
+    const running = this.running;
+    const registered = this.registeredBy.get(original);
+    if (!running || !registered || registered.record === running.record.id) return undefined;
+    const key = `${registered.record}:${registered.callback}`;
+    let active = running.logs.get(key);
+    if (!active) {
+      const log = { record: registered.record, callback: registered.callback, calls: [] };
+      (running.record.laterCallbacks ??= []).push(log);
+      active = { log, state: running.state };
+      running.logs.set(key, active);
+    }
+    return active;
+  }
+
   /** Starts logging the given callbacks into the record; returns the function that stops it. */
   private logCallbacks(record: CallRecord, originals: object[]): () => void {
     if (originals.length === 0) return () => undefined;
+    // Remembered so later calls that use these callbacks can say where they came from.
+    originals.forEach((original, callback) => this.registeredBy.set(original, { record: record.id, callback }));
     const state: ActiveCallback['state'] = { inexact: false, pending: 0 };
     const logs = originals.map((original) => {
       const active: ActiveCallback = { log: { calls: [] }, state };
@@ -573,7 +614,7 @@ export class Recorder {
     if (outcome.kind === 'return' || outcome.kind === 'throw') {
       // Identical calls from the same line with identical results add nothing; keep one of them.
       const key = createHash('sha1')
-        .update(JSON.stringify([record.target, record.construct, record.args, record.callbacks, outcome, record.callsite]))
+        .update(JSON.stringify([record.target, record.construct, record.args, record.callbacks, record.laterCallbacks, outcome, record.callsite]))
         .digest('base64');
       if (this.seen.has(key)) return;
       this.seen.add(key);
