@@ -174,3 +174,34 @@ jobs:
             if (row.verdict !== "review" || row.changes[0] !== "easydate.format()") throw new Error("unexpected result: " + JSON.stringify(row));
             console.log(fs.readFileSync(dir + "/results.md", "utf8"));
           '
+
+  runners:
+    name: Recording under Vitest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Create a project tested with Vitest
+        run: |
+          app="$RUNNER_TEMP/vitest-app"
+          mkdir -p "$app/src"
+          cd "$app"
+          echo '{"name":"vitest-app","private":true,"type":"module"}' > package.json
+          npm install --no-audit --no-fund vitest@3
+          # The fixture is not on npm: copy it in after installing, which would remove it.
+          cp -r "$GITHUB_WORKSPACE/test/fixtures/easydate-2" node_modules/easydate
+          printf "import easydate from 'easydate';\nexport const invoiceDate = (ms) => easydate.format(ms);\n" > src/dates.js
+          printf "import { test, expect } from 'vitest';\nimport { invoiceDate } from '../src/dates.js';\ntest('invoice date', () => expect(invoiceDate(Date.UTC(2026, 11, 5))).toBe('05/12/2026'));\n" > src/dates.test.js
+      - name: Record the Vitest run and check the upgrade
+        working-directory: ${{ runner.temp }}/vitest-app
+        run: |
+          CLI="$GITHUB_WORKSPACE/dist/cli/index.js"
+          node "$CLI" record -p easydate -- npx vitest run 2>&1 | tee record.txt
+          grep -F 'easydate@2.0.0: 1 calls' record.txt
+          node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
+          grep -F 'compared 1 · same 0 · changed 1' check.txt
