@@ -253,7 +253,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - uses: Priyadharsan-85/shadow-upgrade@v0 # or pin an exact release, e.g. @v0.13.1
+      - uses: Priyadharsan-85/shadow-upgrade@v0 # or pin an exact release, e.g. @v0.14.0
         with:
           record-command: npm test # records on the base branch; omit to use committed recordings
           fail-on: breaking         # or: changed, never
