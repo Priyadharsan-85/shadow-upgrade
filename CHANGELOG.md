@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Callbacks that a library stores and calls later, such as plugins and hooks
+  (`marked.use({ renderer })`, then `marked.parse()`), are recorded and replayed.
+  Their answers are logged in the later call's new `laterCallbacks` field, and
+  replay answers from there. Before, every later call was "not replayed": in the
+  upgrade study, one project went from 162 calls compared and 102 not replayed to
+  264 compared and none skipped. (#122)
+
 ## 0.13.1 (2026-12-09)
 
 - Fixed: when nothing was recorded, `record` named every package.json script that
