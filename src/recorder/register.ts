@@ -11,11 +11,11 @@
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findPackageRoot, owningPackage, packageNameOf, readPackageJson } from '../pkg';
+import { owningPackage, packageNameOf } from '../pkg';
 import { createRedactor } from '../redact';
-import { RECORDING_FORMAT, type SessionMeta } from '../types';
 import { loadConfig, type RecorderConfig } from './config';
 import { newSessionId, RecordingStore } from './store';
+import { createRecorders } from './session';
 import { isPathSpecifier, isRunnerLoader, packageSpecifier } from './specifiers';
 import { Recorder } from './wrap';
 
@@ -130,37 +130,7 @@ export function install(config: RecorderConfig = loadConfig()): Installation | u
     log(`not recording ${name} where ${loader ? `another package (${loader})` : 'a dependency'} loads it; only your own code is recorded. Add --include-dependencies to record it there too.`);
   };
 
-  const recorderFor = (name: string, resolvedFile: string): Recorder | undefined => {
-    const root = findPackageRoot(resolvedFile, name);
-    const version = root ? readPackageJson(root)?.version : undefined;
-    if (!version) {
-      log(`could not determine the version of ${name}; not recording it`);
-      return undefined;
-    }
-    const key = `${name}@${version}`;
-    let recorder = recorders.get(key);
-    if (!recorder) {
-      recorder = new Recorder({ pkg: name, version, session, sink: (record) => store.add(record), redactor, maxCalls: config.maxCalls, sample: config.sample });
-      recorders.set(key, recorder);
-      const resolved = Intl.DateTimeFormat().resolvedOptions();
-      const meta: SessionMeta = {
-        v: RECORDING_FORMAT,
-        session,
-        pkg: name,
-        version,
-        node: process.version,
-        platform: process.platform,
-        timeZone: process.env.TZ || resolved.timeZone,
-        locale: resolved.locale,
-        startedAt: Date.now(),
-        redaction: { enabled: config.redact, extraKeys: config.redactKeys },
-        ...(config.sample < 1 ? { sample: config.sample } : {}),
-      };
-      store.writeMeta(meta);
-      log(`recording ${key}`);
-    }
-    return recorder;
-  };
+  const recorderFor = createRecorders({ config, session, store, redactor, log, recorders });
 
   internals._load = function shadowLoad(this: unknown, request: string, parent: NodeModule | undefined, isMain: boolean) {
     const exports = originalLoad.apply(this, arguments as unknown as Parameters<LoadFunction>);
