@@ -213,13 +213,15 @@ describe('Recorder', () => {
     assert.equal(lib.describe(function named(_a: never, _b: never) {}), 'named/2', 'name and length are kept');
   });
 
-  it('logs only invocations made while the call runs', () => {
+  it('logs a callback registered earlier in the later call that uses it', () => {
     const { lib, records } = setup();
-    lib.keep(() => 'answer');
-    assert.equal(lib.runKept(), 'answer');
-    assert.deepEqual((records[0] as CallRecord).callbacks, [{ calls: [] }]);
+    lib.keep(() => 'answer'); // like marked.use({ renderer })
+    assert.equal(lib.runKept(), 'answer'); // like marked.parse()
+    const [keep, run] = records as [CallRecord, CallRecord];
+    assert.deepEqual(keep.callbacks, [{ calls: [] }], 'not called while keep() ran');
+    assert.deepEqual(run.laterCallbacks, [{ record: keep.id, callback: 0, calls: [{ args: [], outcome: { kind: 'return', value: 'answer' } }] }]);
+    assert.equal(run.replayable, true);
   });
-
   it('logs callbacks that throw', () => {
     const { lib, records } = setup();
     assert.throws(() =>
