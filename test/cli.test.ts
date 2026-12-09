@@ -556,3 +556,53 @@ describe('recording a package that is loaded but never called', () => {
     assert.doesNotMatch(result.stderr, /0 calls/);
   });
 });
+
+describe('recording through a test runner that imports packages by file path (Vitest)', () => {
+  // Vitest's module runner imports dependencies as /app/node_modules/<package>/index.js,
+  // from its own file in node_modules. This stands in for it, so no runner is installed.
+  const supported = typeof (Module as unknown as { registerHooks?: unknown }).registerHooks === 'function';
+  let app: string;
+  let recorded: ReturnType<typeof cli>;
+
+  before(() => {
+    app = tempDir('runner-import');
+    fs.cpSync(fixture('easydate-2'), path.join(app, 'node_modules', 'easydate'), { recursive: true });
+    const runner = path.join(app, 'node_modules', 'vite-node', 'dist');
+    fs.mkdirSync(runner, { recursive: true });
+    // Node only imports absolute paths as file URLs on Windows; Vitest passes the path elsewhere.
+    fs.writeFileSync(
+      path.join(runner, 'client.mjs'),
+      "import { pathToFileURL } from 'node:url';\nexport const load = (file) => import(process.platform === 'win32' ? pathToFileURL(file).href : file);\n",
+    );
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'shop', type: 'module', private: true, dependencies: { easydate: '^2.0.0' } }));
+    fs.writeFileSync(
+      path.join(app, 'test.js'),
+      [
+        "import path from 'node:path';",
+        "import { load } from './node_modules/vite-node/dist/client.mjs';",
+        "const easydate = (await load(path.resolve('node_modules/easydate/index.js'))).default;",
+        'console.log(easydate.format(Date.UTC(2026, 11, 5)));',
+        '',
+      ].join('\n'),
+    );
+    recorded = cli(['record', '-p', 'easydate', '--', 'node', 'test.js'], app);
+  });
+
+  after(() => removeDir(app));
+
+  it('records the package, under its name, for the code the runner runs', (t) => {
+    if (!supported) return t.skip('this Node has no synchronous module hooks');
+    assert.equal(recorded.status, 0, recorded.stderr);
+    assert.match(recorded.stdout, /05\/12\/2026/);
+    assert.match(recorded.stderr, /easydate@2\.0\.0: 1 calls/);
+    const dir = path.join(app, '.shadow', 'recordings', 'easydate@2.0.0');
+    const record = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.jsonl')) as string), 'utf8').split('\n')[0] as string);
+    assert.deepEqual(record.target, { kind: 'export', module: 'easydate', path: ['format'] }, 'replay can load it by name');
+  });
+
+  it('replays it', (t) => {
+    if (!supported) return t.skip('this Node has no synchronous module hooks');
+    const result = cli(['check', 'easydate', '--from-dir', fixture('easydate-2'), '--to-dir', fixture('easydate-3')], app);
+    assert.match(result.stdout, /compared 1 · same 0 · changed 1/);
+  });
+});
