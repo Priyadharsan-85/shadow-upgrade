@@ -26,9 +26,9 @@ folder and git, and says what to fix.
 4. **The command did not run your code in a Node process that inherited the
    environment.** The recorder is loaded through `NODE_OPTIONS`. A tool that
    clears the environment, or a test runner with its own module system, may
-   never load it. Vitest is supported; Jest loads modules without Node's module
-   loader, so its tests are not recorded yet
-   ([#110](https://github.com/Priyadharsan-85/shadow-upgrade/issues/110)).
+   never load it. Vitest is supported as it is. **Jest** loads modules itself:
+   add `"setupFilesAfterEnv": ["shadow-upgrade/jest"]` to its config; `record`
+   and `doctor` say so when a script runs Jest without it.
 5. **The test script sets `NODE_OPTIONS` itself**, as in
    `NODE_OPTIONS=--max-old-space-size=4096 jest`. That replaces the value
    `record` set. Keep it instead:

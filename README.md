@@ -163,6 +163,10 @@ You get the report shown at the top of this page.
 <a id="recording"></a>
 ### Recording tips
 
+- **Tests run with Jest?** Add one line to the Jest config:
+  `"setupFilesAfterEnv": ["shadow-upgrade/jest"]`. Jest loads modules without
+  Node's loader, so this is how `record` sees them. It does nothing when you are
+  not recording, so it can stay. `doctor` and `record` remind you if it is missing.
 - **Check the setup first** with `npx shadow-upgrade doctor`: Node version,
   package.json and lockfile, the recordings folder and git, in one list.
 - **Record more than your tests.** Run the recorder against a staging server or a

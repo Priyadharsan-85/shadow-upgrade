@@ -47,6 +47,19 @@ application code. For files Vitest transforms (ES modules, TypeScript), the
 recorded call site points into the transformed file, so its line can be off by
 a few lines.
 
+### Jest
+
+Jest runs tests with its own module registry and never calls Node's
+`Module._load`, so the preload never sees what tests load. The setup file
+[`jest.ts`](../src/jest.ts) (`setupFilesAfterEnv: ["shadow-upgrade/jest"]`)
+runs in every test file: when `record` set `SHADOW_PACKAGES`, it calls
+`jest.mock(name, factory)` for each recorded package, and the factory wraps
+`jest.requireActual(name)` with the same `Recorder` the preload uses
+([`session.ts`](../src/recorder/session.ts)). The recording is written in an
+`afterAll` hook, because each test file has its own registry. Without
+`SHADOW_PACKAGES` it does nothing. Because `jest.mock` replaces a module for
+every importer, calls a dependency makes are recorded too.
+
 ### What a proxy does
 
 | Access | Behaviour |
