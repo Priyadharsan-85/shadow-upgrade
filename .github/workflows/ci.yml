@@ -205,3 +205,40 @@ jobs:
           grep -F 'easydate@2.0.0: 1 calls' record.txt
           node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
           grep -F 'compared 1 · same 0 · changed 1' check.txt
+
+  jest:
+    name: Recording under Jest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Create a project tested with Jest
+        run: |
+          app="$RUNNER_TEMP/jest-app"
+          mkdir -p "$app/src"
+          cd "$app"
+          echo '{"name":"jest-app","private":true,"jest":{"setupFilesAfterEnv":["shadow-upgrade/jest"]}}' > package.json
+          npm install --no-audit --no-fund jest@30
+          # Copied in after installing, which would remove them: the fixture is not on
+          # npm, and shadow-upgrade is this build.
+          cp -r "$GITHUB_WORKSPACE/test/fixtures/easydate-2" node_modules/easydate
+          mkdir -p node_modules/shadow-upgrade
+          cp -r "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/package.json" node_modules/shadow-upgrade/
+          printf "const easydate = require('easydate');\nexports.invoiceDate = (ms) => easydate.format(ms);\n" > src/dates.js
+          printf "const { invoiceDate } = require('./dates');\ntest('invoice date', () => expect(invoiceDate(Date.UTC(2026, 11, 5))).toBe('05/12/2026'));\n" > src/dates.test.js
+      - name: Record the Jest run and check the upgrade
+        working-directory: ${{ runner.temp }}/jest-app
+        run: |
+          CLI="$GITHUB_WORKSPACE/dist/cli/index.js"
+          npx jest 2>&1 | tee plain.txt
+          grep -F '1 passed' plain.txt
+          node "$CLI" record -p easydate -- npx jest 2>&1 | tee record.txt
+          grep -F 'easydate@2.0.0: 1 calls' record.txt
+          node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
+          grep -F 'compared 1 · same 0 · changed 1' check.txt
+          grep -F 'at src/dates.js:2' check.txt
