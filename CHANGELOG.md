@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Call sites in files **Vitest** transforms (TypeScript, ES modules) now point at
+  the source line, not the transformed one: the recorder passes the frame it
+  picked through the `Error.prepareStackTrace` Vitest installs, which applies its
+  source maps. The same works with source-map-support. Under Jest, lines in
+  Babel-transformed files can still be off. (#130)
+
 ## 0.14.0 (2026-12-09)
 
 - Tests run with **Vitest** are recorded, including ES module and TypeScript app
