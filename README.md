@@ -406,8 +406,7 @@ console.log(renderMarkdown(report));
   (`lib.VERSION`) are.
 - **Test runners:** Node's own test runner, mocha and Vitest are recorded as
   they are; Jest needs one line in its config (see [Recording tips](#recording-tips)).
-  Under Vitest, call sites in files it transforms (ES modules, TypeScript) can
-  point a few lines off.
+  Under Jest, call sites in files Babel transforms can point a few lines off.
 - **Callbacks are replayed from what they answered**, not re-run. If the new
   version calls a callback with inputs the old one never used, that is
   reported as a change ("calls the callback with …"), but what the call would
