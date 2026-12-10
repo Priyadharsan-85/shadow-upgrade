@@ -44,8 +44,10 @@ own files in node_modules. The hook treats a path inside
 `easydate/<file>` for a file other than the main entry), and an import made by
 the runner's loader (`vite-node`, `vitest`, `@vitest/*`) as one from
 application code. For files Vitest transforms (ES modules, TypeScript), the
-recorded call site points into the transformed file, so its line can be off by
-a few lines.
+call site is mapped back to the source line: Vitest installs an
+`Error.prepareStackTrace` that applies its source maps, and the recorder passes
+the one application frame it picked through it. The same works with
+source-map-support or any tool that installs such a function.
 
 ### Jest
 
@@ -58,7 +60,9 @@ runs in every test file: when `record` set `SHADOW_PACKAGES`, it calls
 ([`session.ts`](../src/recorder/session.ts)). The recording is written in an
 `afterAll` hook, because each test file has its own registry. Without
 `SHADOW_PACKAGES` it does nothing. Because `jest.mock` replaces a module for
-every importer, calls a dependency makes are recorded too.
+every importer, calls a dependency makes are recorded too. Jest applies source
+maps to stack traces outside the test's realm, so call sites in files Babel
+transforms keep the transformed line and can be a few lines off.
 
 ### What a proxy does
 
