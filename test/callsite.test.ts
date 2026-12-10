@@ -66,4 +66,45 @@ describe('callsite', () => {
     assert.ok(site, 'expected a callsite');
     assert.match(site, /callsite\.test\.js:\d+$/);
   });
+
+  describe('with a source-mapping Error.prepareStackTrace installed', () => {
+    const original = Error.prepareStackTrace;
+    const install = (prepare: typeof Error.prepareStackTrace) => {
+      Error.prepareStackTrace = prepare;
+    };
+    const restore = () => {
+      Error.prepareStackTrace = original;
+    };
+
+    it('reports the position the source map gives', () => {
+      // Stands in for Vitest's or source-map-support's: maps this file to its TypeScript source.
+      install((error, frames) =>
+        `${String(error)}${frames.map((frame) => `\n    at ${String(frame.getFileName()).replace(/\.js$/, '.ts')}:1234:5`).join('')}`);
+      try {
+        assert.equal(captureCallsite({ cwd: process.cwd() })?.replace(/^.*[\\/]/, ''), 'callsite.test.ts:1234');
+      } finally {
+        restore();
+      }
+    });
+
+    it('keeps the unmapped position when the function throws or returns something else', () => {
+      for (const prepare of [() => { throw new Error('broken'); }, () => ['not', 'text'], () => 'no frame here']) {
+        install(prepare);
+        try {
+          assert.match(captureCallsite({ cwd: process.cwd() }) ?? '', /callsite\.test\.js:\d+$/);
+        } finally {
+          restore();
+        }
+      }
+    });
+
+    it('keeps the unmapped position when the mapped file is not application code', () => {
+      install((error, frames) => `${String(error)}${frames.map(() => `\n    at ${libFile}:7:1`).join('')}`);
+      try {
+        assert.match(captureCallsite({ cwd: process.cwd() }) ?? '', /callsite\.test\.js:\d+$/);
+      } finally {
+        restore();
+      }
+    });
+  });
 });
