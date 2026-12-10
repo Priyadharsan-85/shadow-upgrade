@@ -39,6 +39,7 @@ try {
     'README.md',
     'LICENSE',
     'action.yml',
+    'jest.js',
     manifest.main,
     manifest.types,
     ...Object.values(manifest.bin),
@@ -58,6 +59,11 @@ try {
   npm(['install', '--no-audit', '--no-fund', '--ignore-scripts', path.join(work, packed.filename)], app);
   const version = npm(['exec', '--no', '--', 'shadow-upgrade', '--version'], app).trim();
   if (version !== manifest.version) problems.push(`the installed CLI reports version "${version}", expected "${manifest.version}"`);
+
+  // Jest 26 and 27 ignore "exports" and look for shadow-upgrade/jest as a file.
+  const jestFile = path.join(app, 'node_modules', 'shadow-upgrade', 'jest.js');
+  const loaded = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(jestFile)})`], { cwd: app, encoding: 'utf8' });
+  if (loaded.status !== 0) problems.push(`shadow-upgrade/jest.js does not load without "exports":\n${loaded.stderr}`);
 
   console.log(`${packed.filename}: ${packed.entryCount} files, ${(packed.size / 1024).toFixed(1)} kB packed`);
 } catch (error) {
