@@ -203,6 +203,8 @@ jobs:
           CLI="$GITHUB_WORKSPACE/dist/cli/index.js"
           node "$CLI" record -p easydate -- npx vitest run 2>&1 | tee record.txt
           grep -F 'easydate@2.0.0: 1 calls' record.txt
+          # The call site is the source line, not the line in Vitest's transformed code.
+          grep -rhF '"callsite":"src/dates.js:2"' .shadow/recordings
           node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
           grep -F 'compared 1 · same 0 · changed 1' check.txt
 
