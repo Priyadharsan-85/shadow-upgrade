@@ -7,6 +7,10 @@
   picked through the `Error.prepareStackTrace` Vitest installs, which applies its
   source maps. The same works with source-map-support. Under Jest, lines in
   Babel-transformed files can still be off. (#130)
+- The Jest setup file loads under **Jest 26 and 27** (and Create React App,
+  which ships Jest 26): they ignore package.json `exports`, so
+  `shadow-upgrade/jest` was not found. A `jest.js` at the package root now
+  loads it. Found by the upgrade study. CI records a Jest 26 project. (#134)
 
 ## 0.14.0 (2026-12-09)
 
