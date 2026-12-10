@@ -11,6 +11,10 @@
   which ships Jest 26): they ignore package.json `exports`, so
   `shadow-upgrade/jest` was not found. A `jest.js` at the package root now
   loads it. Found by the upgrade study. CI records a Jest 26 project. (#134)
+- The Jest setup file works when shadow-upgrade is a **symlink** in
+  `node_modules` (pnpm, `npm link`). Before, every test file failed with
+  "Cannot find module", because Jest resolved the package from the setup file's
+  real location. Found by the upgrade study. (#137)
 
 ## 0.14.0 (2026-12-09)
 
