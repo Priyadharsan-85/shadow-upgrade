@@ -269,3 +269,23 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" node_modules/shadow-upgrade
           node "$GITHUB_WORKSPACE/dist/cli/index.js" record -p easydate -- npx jest 2>&1 | tee linked.txt
           grep -F 'easydate@2.0.0: 1 calls' linked.txt
+      - name: Create a project tested with Jest in ES module mode
+        run: |
+          app="$RUNNER_TEMP/jest-esm-app"
+          mkdir -p "$app/src"
+          cd "$app"
+          echo '{"name":"jest-esm-app","private":true,"type":"module","jest":{"testEnvironment":"node","setupFilesAfterEnv":["shadow-upgrade/jest"]}}' > package.json
+          npm install --no-audit --no-fund jest@30
+          cp -r "$GITHUB_WORKSPACE/test/fixtures/easydate-2" node_modules/easydate
+          mkdir -p node_modules/shadow-upgrade
+          cp -r "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/package.json" node_modules/shadow-upgrade/
+          printf "import easydate from 'easydate';\nexport const invoiceDate = (ms) => easydate.format(ms);\n" > src/dates.js
+          printf "import { test, expect } from '@jest/globals';\nimport { invoiceDate } from './dates.js';\ntest('invoice date', () => expect(invoiceDate(Date.UTC(2026, 11, 5))).toBe('05/12/2026'));\n" > src/dates.test.js
+      - name: Record the ES module Jest run and check the upgrade
+        working-directory: ${{ runner.temp }}/jest-esm-app
+        run: |
+          CLI="$GITHUB_WORKSPACE/dist/cli/index.js"
+          node "$CLI" record -p easydate -- node --experimental-vm-modules node_modules/.bin/jest 2>&1 | tee record.txt
+          grep -F 'easydate@2.0.0: 1 calls' record.txt
+          node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
+          grep -F 'compared 1 · same 0 · changed 1' check.txt
