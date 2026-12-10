@@ -51,8 +51,11 @@ export function setupJest(globals: JestGlobals, env: NodeJS.ProcessEnv = process
       log(`${name} is not installed here; not recording it under Jest`);
       continue;
     }
-    jest.mock(name, () => {
-      const actual = jest.requireActual(name);
+    // By resolved path, not name: Jest resolves a name from the file that calls
+    // jest.mock, which is outside the project when shadow-upgrade is a symlink
+    // (pnpm, npm link). Mocks are keyed by path, so the app's require(name) matches.
+    jest.mock(file, () => {
+      const actual = jest.requireActual(file);
       const recorder = recorderFor(name, file);
       return recorder ? recorder.wrapModule(actual, name) : actual;
     });
