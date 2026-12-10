@@ -35,6 +35,17 @@ commit **before** the Dependabot or Renovate pull request:
 | `toDir`, `fromDir` | Instead of npm versions: folders with the new or old version, relative to the projects file (for versions not published yet) |
 | `test` | The command that runs the tests; `&&` works |
 | `install` | The install command (default `npm ci --ignore-scripts`; `""` to skip) |
+| `setup` | A command run after install, for what a user adds once (see below) |
+
+Some projects need what a user adds once before recording. `setup` runs after
+install, with shadow-upgrade linked into the project's `node_modules`, so
+`shadow-upgrade/jest` resolves:
+
+- Jest config in package.json: `"setup": "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'"`
+- Create React App, which keeps its setup in `src/setupTests`: `"setup": "printf \"\\nrequire('shadow-upgrade/jest');\\n\" >> src/setupTests.ts"`
+
+A test script that sets `NODE_OPTIONS` replaces the recorder's preload; run the
+test command directly and keep the value: `NODE_OPTIONS="$NODE_OPTIONS …" npx vitest run`.
 
 Then build and run the container:
 
@@ -61,6 +72,10 @@ mount a folder there too:
 ```bash
 docker run --rm -v "$PWD/study:/study" -v "$PWD/.study-work:/work" shadow-study
 ```
+
+On Windows and macOS, installing into a folder shared with the host is slow;
+a Docker volume (`-v shadow-study-work:/work`) keeps them inside Docker and is
+much faster.
 
 Without Docker, `scripts/study-collect.js` does the recording directly; run it
 only in a throwaway VM, not on a machine with secrets:
