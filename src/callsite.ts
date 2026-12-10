@@ -109,11 +109,34 @@ export function captureCallsite(options: CallsiteOptions = {}): string | undefin
       const file = frame.getFileName?.();
       if (!file) continue;
       const shown = decide(file, options);
-      if (shown !== null) return `${shown}:${frame.getLineNumber() ?? 0}`;
+      if (shown !== null) return sourceMapped(frame, options) ?? `${shown}:${frame.getLineNumber() ?? 0}`;
     }
     if (frames.length < limit) break;
   }
   return undefined;
+}
+
+/**
+ * The frame's position in the original source, when a tool has installed an
+ * `Error.prepareStackTrace` that applies source maps (Vitest and Jest do for
+ * the files they transform, as does source-map-support). Only the one frame
+ * already chosen is passed through it, so the cost is a single lookup per
+ * call, and nothing changes when no such function is installed.
+ */
+function sourceMapped(frame: NodeJS.CallSite, options: CallsiteOptions): string | undefined {
+  const prepare = Error.prepareStackTrace;
+  if (typeof prepare !== 'function') return undefined;
+  let text: unknown;
+  try {
+    text = prepare(new Error(), [frame]);
+  } catch {
+    return undefined;
+  }
+  if (typeof text !== 'string') return undefined;
+  const parsed = parseStackLine(text.slice(text.lastIndexOf('\n') + 1));
+  if (!parsed) return undefined;
+  const shown = decide(parsed.file, options);
+  return shown === null ? undefined : `${shown}:${parsed.line}`;
 }
 
 const SHALLOW_FRAMES = 12;
