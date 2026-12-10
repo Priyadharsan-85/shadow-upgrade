@@ -26,8 +26,9 @@ function fakeJest(modules: Record<string, unknown>) {
 describe('the Jest setup file', () => {
   let dir: string;
   const easydate = require(fixture('easydate-2')) as { format(ms: number): string };
+  const easydateFile = path.join(fixture('easydate-2'), 'index.js');
   const resolve = (name: string) => {
-    if (name === 'easydate') return path.join(fixture('easydate-2'), 'index.js');
+    if (name === 'easydate') return easydateFile;
     throw new Error(`Cannot find module '${name}'`);
   };
 
@@ -38,7 +39,7 @@ describe('the Jest setup file', () => {
   after(() => removeDir(dir));
 
   it('does nothing unless shadow-upgrade record runs Jest', () => {
-    const fake = fakeJest({ easydate });
+    const fake = fakeJest({ [easydateFile]: easydate });
     assert.deepEqual(setupJest(fake.globals, {}, resolve), { mocked: [] });
     assert.equal(fake.factories.size, 0);
     assert.equal(fake.hooks.length, 0);
@@ -49,11 +50,13 @@ describe('the Jest setup file', () => {
   });
 
   it('replaces recorded packages with recording proxies and writes the recording after the tests', () => {
-    const fake = fakeJest({ easydate });
+    const fake = fakeJest({ [easydateFile]: easydate });
     const env = { SHADOW_PACKAGES: 'easydate,not-installed', SHADOW_DIR: dir };
     assert.deepEqual(setupJest(fake.globals, env, resolve), { mocked: ['easydate'] }, 'a package that is not installed is skipped');
 
-    const proxied = (fake.factories.get('easydate') as () => typeof easydate)();
+    // Mocked by the file the project resolves, so it also works when shadow-upgrade is a symlink.
+    assert.deepEqual([...fake.factories.keys()], [easydateFile]);
+    const proxied = (fake.factories.get(easydateFile) as () => typeof easydate)();
     assert.equal(proxied.format(Date.UTC(2026, 11, 5)), '05/12/2026', 'the tests see the real behaviour');
     assert.equal(fake.hooks.length, 1);
     for (const hook of fake.hooks) hook();
