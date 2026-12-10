@@ -11,6 +11,7 @@ FROM node:24-bookworm
 WORKDIR /shadow-upgrade
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY jest.js ./
 COPY src ./src
 COPY scripts ./scripts
 COPY study/run-in-container.sh ./study/run-in-container.sh
