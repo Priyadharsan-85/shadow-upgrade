@@ -15,6 +15,10 @@
   `node_modules` (pnpm, `npm link`). Before, every test file failed with
   "Cannot find module", because Jest resolved the package from the setup file's
   real location. Found by the upgrade study. (#137)
+- Tests run with **Jest in ES module mode** (`--experimental-vm-modules`) are
+  recorded: the setup file now registers `jest.unstable_mockModule` next to
+  `jest.mock`, so `import` gets the recording proxy too. Found by the upgrade
+  study, where a project run this way recorded nothing. CI records one. (#132)
 
 ## 0.14.0 (2026-12-09)
 
