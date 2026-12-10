@@ -89,7 +89,24 @@ describe('collecting the study recordings', () => {
     assert.deepEqual(row?.changes, ['easydate.format()']);
   });
 
+  it('runs a setup command with shadow-upgrade linked into the project, and reports one that fails', () => {
+    const casesFile = path.join(work, 'setup-cases.json');
+    const resolves = `node -e "require.resolve('shadow-upgrade/package.json')"`;
+    const { cases, problems } = collectRecordings(
+      validateProjects([
+        { name: 'with setup', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node app.js', install: '', setup: `${resolves} && node -e "require('fs').writeFileSync('setup-ran', '')"` },
+        { name: 'setup fails', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node app.js', install: '', setup: 'node -e "process.exit(3)"' },
+      ]),
+      { work, casesFile, cli: CLI },
+    );
+    assert.deepEqual(cases.map((entry) => entry.name), ['with setup']);
+    assert.ok(fs.existsSync(path.join(work, 'with-setup', 'setup-ran')), 'setup ran before recording');
+    assert.equal(fs.realpathSync(path.join(work, 'with-setup', 'node_modules', 'shadow-upgrade')), fs.realpathSync(repoRoot));
+    assert.deepEqual(problems.map((problem) => [problem.name, problem.step]), [['setup fails', 'setup']]);
+  });
+
   it('checks the projects file', () => {
+    assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', to: '1', test: 't', setup: '' }]), /"setup" must be a command/);
     assert.throws(() => validateProjects({}), /JSON array/);
     assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', to: '1' }]), /Project 1 needs "test"/);
     assert.throws(() => validateProjects([{ repo: 'r', commit: 'abc1234', package: 'p', test: 't' }]), /exactly one of "to" and "toDir"/);
