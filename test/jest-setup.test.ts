@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { setupJest } from '../src/jest';
+import { esmNamespace, setupJest } from '../src/jest';
 import { listRecorded } from '../src/recordings';
 import { fixture, removeDir, tempDir } from './helpers';
 
@@ -69,5 +69,53 @@ describe('the Jest setup file', () => {
     const recording = fs.readdirSync(versionDir).find((file) => file.endsWith('.jsonl')) as string;
     const record = JSON.parse(fs.readFileSync(path.join(versionDir, recording), 'utf8').trim()) as { target: unknown };
     assert.deepEqual(record.target, { kind: 'export', module: 'easydate', path: ['format'] });
+  });
+
+  it('replaces them for import too when Jest runs ES modules, sharing one proxy with require()', () => {
+    const esmDir = tempDir('jest-setup-esm');
+    try {
+      const fake = fakeJest({ easydate });
+      const esmFactories = new Map<string, () => unknown>();
+      const globals = { ...fake.globals, jest: { ...fake.globals.jest, unstable_mockModule: (name: string, factory: () => unknown) => esmFactories.set(name, factory) } };
+      setupJest(globals, { SHADOW_PACKAGES: 'easydate', SHADOW_DIR: esmDir }, resolve);
+
+      const namespace = (esmFactories.get('easydate') as () => Record<string, unknown>)();
+      const required = (fake.factories.get('easydate') as () => unknown)();
+      assert.equal(namespace.default, required, 'import and require() see the same proxy');
+      assert.equal((namespace.format as (ms: number) => string)(Date.UTC(2026, 11, 5)), '05/12/2026');
+      assert.equal(namespace.DEFAULT_FORMAT, 'DD/MM/YYYY', 'constants are exported as they are');
+      for (const hook of fake.hooks) hook();
+
+      // Only the app's call is recorded, not the reads that built the namespace.
+      assert.deepEqual(listRecorded(esmDir).map((entry) => [entry.pkg, entry.calls]), [['easydate', 1]]);
+    } finally {
+      removeDir(esmDir);
+    }
+  });
+});
+
+describe('esmNamespace', () => {
+  it('exports the package as default and each property by name', () => {
+    const lib = { format: () => 'x', VERSION: '1.0.0' };
+    const wrapped = { format: () => 'wrapped' };
+    const namespace = esmNamespace(wrapped, lib);
+    assert.equal(namespace.default, wrapped);
+    assert.equal(namespace.format, wrapped.format, 'functions come from the proxy');
+    assert.equal(namespace.VERSION, '1.0.0', 'plain values come from the package');
+  });
+
+  it('keeps the default export of a package compiled from ES modules', () => {
+    const lib = { __esModule: true, default: () => 'x', parse: () => 'y' };
+    const wrapped = { default: () => 'wrapped default', parse: () => 'wrapped parse' };
+    const namespace = esmNamespace(wrapped, lib);
+    assert.equal(namespace.default, wrapped.default);
+    assert.equal(namespace.parse, wrapped.parse);
+    assert.equal('__esModule' in namespace, false);
+  });
+
+  it('exports a function or a plain value as default', () => {
+    const fn = () => 'x';
+    assert.deepEqual(Object.keys(esmNamespace(fn, fn)), ['default']);
+    assert.deepEqual(esmNamespace(42, 42), { default: 42 });
   });
 });
