@@ -168,6 +168,7 @@ You get the report shown at the top of this page.
   Node's loader, so this is how `record` sees them. It does nothing when you are
   not recording, so it can stay. `doctor` and `record` remind you if it is missing.
   Works with Jest 26 and later.
+  It works for `require()` and for Jest's ES module mode (`--experimental-vm-modules`).
 - **Check the setup first** with `npx shadow-upgrade doctor`: Node version,
   package.json and lockfile, the recordings folder and git, in one list.
 - **Record more than your tests.** Run the recorder against a staging server or a
