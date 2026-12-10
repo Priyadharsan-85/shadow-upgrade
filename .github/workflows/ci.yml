@@ -230,7 +230,7 @@ jobs:
           # npm, and shadow-upgrade is this build.
           cp -r "$GITHUB_WORKSPACE/test/fixtures/easydate-2" node_modules/easydate
           mkdir -p node_modules/shadow-upgrade
-          cp -r "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/package.json" node_modules/shadow-upgrade/
+          cp -r "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/package.json" "$GITHUB_WORKSPACE/jest.js" node_modules/shadow-upgrade/
           printf "const easydate = require('easydate');\nexports.invoiceDate = (ms) => easydate.format(ms);\n" > src/dates.js
           printf "const { invoiceDate } = require('./dates');\ntest('invoice date', () => expect(invoiceDate(Date.UTC(2026, 11, 5))).toBe('05/12/2026'));\n" > src/dates.test.js
       - name: Record the Jest run and check the upgrade
@@ -244,3 +244,21 @@ jobs:
           node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
           grep -F 'compared 1 · same 0 · changed 1' check.txt
           grep -F 'at src/dates.js:2' check.txt
+      - name: Record a project tested with Jest 26
+        run: |
+          # Jest 26 ignores package.json "exports": the package's root jest.js is what it loads.
+          app="$RUNNER_TEMP/jest26-app"
+          mkdir -p "$app/src"
+          cd "$app"
+          echo '{"name":"jest26-app","private":true,"jest":{"testEnvironment":"node","setupFilesAfterEnv":["shadow-upgrade/jest"]}}' > package.json
+          npm install --no-audit --no-fund jest@26
+          cp -r "$GITHUB_WORKSPACE/test/fixtures/easydate-2" node_modules/easydate
+          mkdir -p node_modules/shadow-upgrade
+          cp -r "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE/package.json" "$GITHUB_WORKSPACE/jest.js" node_modules/shadow-upgrade/
+          printf "const easydate = require('easydate');\nexports.invoiceDate = (ms) => easydate.format(ms);\n" > src/dates.js
+          printf "const { invoiceDate } = require('./dates');\ntest('invoice date', () => expect(invoiceDate(Date.UTC(2026, 11, 5))).toBe('05/12/2026'));\n" > src/dates.test.js
+          CLI="$GITHUB_WORKSPACE/dist/cli/index.js"
+          node "$CLI" record -p easydate -- npx jest 2>&1 | tee record.txt
+          grep -F 'easydate@2.0.0: 1 calls' record.txt
+          node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
+          grep -F 'compared 1 · same 0 · changed 1' check.txt
