@@ -39,6 +39,7 @@
   },
   "files": [
     "dist",
+    "jest.js",
     "action.yml",
     "README.md",
     "LICENSE"
