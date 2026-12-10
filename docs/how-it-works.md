@@ -58,7 +58,11 @@ runs in every test file: when `record` set `SHADOW_PACKAGES`, it calls
 `jest.mock(name, factory)` for each recorded package, and the factory wraps
 `jest.requireActual(name)` with the same `Recorder` the preload uses
 ([`session.ts`](../src/recorder/session.ts)). The recording is written in an
-`afterAll` hook, because each test file has its own registry. Without
+`afterAll` hook, because each test file has its own registry. When Jest runs ES modules (`--experimental-vm-modules`),
+`import` does not go through `jest.mock`, so the setup file also registers
+`jest.unstable_mockModule`: a module namespace whose default export is the same
+proxy and whose functions come from it. Plain values (`VERSION`) are exported
+as they are, like named constants under Node's own loader. Without
 `SHADOW_PACKAGES` it does nothing. Because `jest.mock` replaces a module for
 every importer, calls a dependency makes are recorded too. Jest 26 and 27
 ignore `exports` and load the package's root `jest.js` instead; their module
