@@ -32,6 +32,12 @@ export interface StudyProject {
   test: string;
   /** The install command; `npm ci --ignore-scripts` by default, `""` to skip. */
   install?: string;
+  /**
+   * A command run after install and before recording, for what a user adds
+   * once, such as the Jest setup file. shadow-upgrade is linked into the
+   * project's node_modules first, as if it were installed.
+   */
+  setup?: string;
 }
 
 export interface CommandResult {
@@ -59,7 +65,7 @@ export interface CollectOptions {
 
 export interface CollectProblem {
   name: string;
-  step: 'clone' | 'checkout' | 'install' | 'record';
+  step: 'clone' | 'checkout' | 'install' | 'setup' | 'record';
   message: string;
 }
 
@@ -84,6 +90,7 @@ export function validateProjects(value: unknown): StudyProject[] {
     if ((typeof entry.to === 'string' && entry.to !== '') === (typeof entry.toDir === 'string' && entry.toDir !== '')) throw new Error(`${where} needs exactly one of "to" and "toDir".`);
     if (entry.fromDir !== undefined && typeof entry.fromDir !== 'string') throw new Error(`${where}: "fromDir" must be a folder.`);
     if (entry.install !== undefined && typeof entry.install !== 'string') throw new Error(`${where}: "install" must be a command or "".`);
+    if (entry.setup !== undefined && (typeof entry.setup !== 'string' || entry.setup === '')) throw new Error(`${where}: "setup" must be a command.`);
     return entry as StudyProject;
   });
 }
@@ -104,6 +111,19 @@ const runShell: Exec = (command, cwd, timeoutMs) => {
 
 /** The last few lines of a command's output, for a readable problem. */
 const tail = (output: string): string => output.trim().split(/\r?\n/).slice(-3).join(' / ') || 'no output';
+
+/**
+ * Links the shadow-upgrade package that `cli` belongs to into the project's
+ * node_modules, so a setup file such as `shadow-upgrade/jest` resolves as it
+ * would after installing it. An installed copy is left alone.
+ */
+export function linkShadowUpgrade(projectDir: string, cli: string): void {
+  const link = path.join(projectDir, 'node_modules', 'shadow-upgrade');
+  if (fs.existsSync(link)) return;
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  // cli is <package>/dist/cli/index.js. A junction needs no extra rights on Windows.
+  fs.symlinkSync(path.resolve(path.dirname(cli), '..', '..'), link, 'junction');
+}
 
 /** Collects every project, one after another; a project that fails is reported, not thrown. */
 export function collectRecordings(projects: StudyProject[], options: CollectOptions): CollectResult {
@@ -138,6 +158,14 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
       const installed = exec(install, dir, timeoutMs);
       if (installed.status !== 0) {
         fail('install', tail(installed.output));
+        continue;
+      }
+    }
+    if (project.setup !== undefined) {
+      linkShadowUpgrade(dir, options.cli);
+      const prepared = exec(project.setup, dir, timeoutMs);
+      if (prepared.status !== 0) {
+        fail('setup', tail(prepared.output));
         continue;
       }
     }
