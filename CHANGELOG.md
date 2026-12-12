@@ -19,6 +19,8 @@
   recorded: the setup file now registers `jest.unstable_mockModule` next to
   `jest.mock`, so `import` gets the recording proxy too. Found by the upgrade
   study, where a project run this way recorded nothing. CI records one. (#132)
+- `doctor` warns when `npm test` runs Jest older than 27 in ES module mode,
+  where imports cannot be recorded. (#142)
 
 ## 0.14.0 (2026-12-09)
 
