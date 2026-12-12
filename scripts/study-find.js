@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Finds candidate upgrades for the study on GitHub: merged Dependabot pull
+// requests that bump a direct dependency in a project with a test script.
+// Prints entries for study/projects.json. Needs the GitHub CLI (gh), signed in.
+//
+//   npm run build
+//   node scripts/study-find.js luxon marked --exclude study/projects.json --out candidates.json
+//
+// Candidates still have to be recorded by the study container: only then is
+// it known whether their tests call the package. See docs/study.md.
+'use strict';
+
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseArgs } = require('node:util');
+
+const USAGE = 'Usage: node scripts/study-find.js <package…> [--limit <n>] [--exclude <projects.json>] [--out <file>]\n';
+
+// GitHub's search API allows few requests a minute: pause between calls.
+const PAUSE_MS = 2000;
+const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PAUSE_MS);
+
+function gh(args) {
+  pause();
+  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { limit: { type: 'string' }, exclude: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+  });
+  if (values.help) {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  if (positionals.length === 0) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  let find;
+  try {
+    find = require(path.join(__dirname, '..', 'dist', 'study-find.js'));
+  } catch {
+    process.stderr.write('study-find: build first with "npm run build".\n');
+    return 2;
+  }
+  const limit = values.limit === undefined ? undefined : Number(values.limit);
+  if (limit !== undefined && !(Number.isInteger(limit) && limit > 0)) throw new Error(`--limit must be a whole number (got "${values.limit}")`);
+
+  const exclude = new Set();
+  if (values.exclude) {
+    for (const project of JSON.parse(fs.readFileSync(values.exclude, 'utf8'))) {
+      const match = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(project.repo ?? '');
+      if (match) exclude.add(match[1]);
+    }
+  }
+  const projects = [];
+  for (const pkg of positionals) {
+    process.stderr.write(`study-find: ${pkg}\n`);
+    const found = find.findCandidates(pkg, {
+      gh,
+      limit,
+      exclude,
+      onSkip: (pr, reason) => process.stderr.write(`study-find:   skipped ${pr.repo}#${pr.number}: ${reason}\n`),
+    });
+    for (const project of found) exclude.add(project.repo.replace(/^https:\/\/github\.com\/|\.git$/g, ''));
+    process.stderr.write(`study-find:   ${found.length} candidate${found.length === 1 ? '' : 's'}\n`);
+    projects.push(...found);
+  }
+  const json = `${JSON.stringify(projects, null, 2)}\n`;
+  if (values.out) fs.writeFileSync(values.out, json);
+  else process.stdout.write(json);
+  return 0;
+}
+
+try {
+  process.exitCode = main();
+} catch (error) {
+  process.stderr.write(`study-find: ${error.message}\n`);
+  process.exitCode = 1;
+}
