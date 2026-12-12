@@ -94,6 +94,19 @@ export function jestNeedsSetup(cwd: string, manifest: Record<string, unknown> | 
   return true;
 }
 
+/**
+ * A warning when the commands run Jest in ES module mode
+ * (`--experimental-vm-modules`) with an installed Jest older than 27, which
+ * has no `jest.unstable_mockModule`: imports are then not recorded.
+ */
+export function jestEsmUnsupported(cwd: string, commands: string[]): string | undefined {
+  if (!commands.some((command) => /--experimental-vm-modules/.test(command) && /(^|[\s/])jest(\s|$)/.test(command))) return undefined;
+  const version = readPackageJson(packageDir(cwd, 'jest'))?.version;
+  const major = typeof version === 'string' ? Number.parseInt(version, 10) : Number.NaN;
+  if (!(major < 27)) return undefined;
+  return `npm test runs Jest ${version} with ES modules (--experimental-vm-modules): imports are recorded from Jest 27, which added jest.unstable_mockModule; upgrade Jest to record them`;
+}
+
 /** `npm test`, `npm run build`, `yarn lint`, `pnpm run x` → the script name; undefined for other commands. */
 function scriptOf(command: string): string | undefined {
   const words = command.trim().split(/\s+/);
@@ -203,6 +216,8 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
     const scripts = (manifest.scripts ?? {}) as Record<string, unknown>;
     const testCommands = scriptsRunBy('npm test', scripts).map((name) => String(scripts[name]));
     if (jestNeedsSetup(env.cwd, manifest, testCommands)) checks.push({ status: 'warn', message: `npm test runs Jest: ${JEST_SETUP_HINT}` });
+    const esmWarning = jestEsmUnsupported(env.cwd, testCommands);
+    if (esmWarning) checks.push({ status: 'warn', message: esmWarning });
     const lockfile = LOCKFILES.find((file) => fs.existsSync(path.join(env.cwd, file)));
     checks.push(
       lockfile
