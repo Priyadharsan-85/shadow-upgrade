@@ -74,15 +74,35 @@ function endOfLifeCheck(major: number, today: Date): DoctorCheck | undefined {
 /** The line to add to a Jest config so its tests are recorded. */
 export const JEST_SETUP_HINT = 'add "setupFilesAfterEnv": ["shadow-upgrade/jest"] to the Jest config, so its tests are recorded (Jest loads modules without Node\'s loader)';
 
-const JEST_CONFIGS = ['jest.config.js', 'jest.config.cjs', 'jest.config.mjs', 'jest.config.ts', 'jest.config.json'];
+/** Create React App rejects setupFilesAfterEnv in package.json; its Jest setup is src/setupTests. */
+export const CRA_JEST_SETUP_HINT = "add import 'shadow-upgrade/jest'; to src/setupTests.js (or .ts), Create React App's Jest setup, so its tests are recorded (Jest loads modules without Node's loader)";
+
+/** Files that can load the setup file: Jest configs, and Create React App's setup. */
+const JEST_CONFIGS = [
+  'jest.config.js',
+  'jest.config.cjs',
+  'jest.config.mjs',
+  'jest.config.ts',
+  'jest.config.json',
+  ...['js', 'jsx', 'ts', 'tsx'].map((ext) => `src/setupTests.${ext}`),
+];
+
+const RUNS_JEST = /(^|[\s/])jest(\s|$)/;
+const RUNS_CRA_TESTS = /(^|[\s/])react-scripts\s+test(\s|$)/;
+
+/** The hint for adding the setup file, for the way the commands run Jest. */
+export function jestSetupHint(commands: string[]): string {
+  return commands.some((command) => RUNS_CRA_TESTS.test(command)) ? CRA_JEST_SETUP_HINT : JEST_SETUP_HINT;
+}
 
 /**
- * Whether the given scripts (or command) run Jest while the project's Jest
- * config does not load `shadow-upgrade/jest`: package.json `jest`, or a
- * jest.config.* file mentioning it.
+ * Whether the given scripts (or command) run Jest (directly, or through
+ * Create React App's `react-scripts test`) while the project does not load
+ * `shadow-upgrade/jest`: package.json `jest`, a jest.config.* file, or
+ * src/setupTests mentioning it.
  */
 export function jestNeedsSetup(cwd: string, manifest: Record<string, unknown> | undefined, commands: string[]): boolean {
-  if (!commands.some((command) => /(^|[\s/])jest(\s|$)/.test(command))) return false;
+  if (!commands.some((command) => RUNS_JEST.test(command) || RUNS_CRA_TESTS.test(command))) return false;
   if (JSON.stringify(manifest?.jest ?? '').includes('shadow-upgrade/jest')) return false;
   for (const file of JEST_CONFIGS) {
     try {
@@ -215,7 +235,7 @@ export function doctorChecks(env: DoctorEnvironment): DoctorCheck[] {
     // `npm test` runs Jest, which needs its setup file to be recorded.
     const scripts = (manifest.scripts ?? {}) as Record<string, unknown>;
     const testCommands = scriptsRunBy('npm test', scripts).map((name) => String(scripts[name]));
-    if (jestNeedsSetup(env.cwd, manifest, testCommands)) checks.push({ status: 'warn', message: `npm test runs Jest: ${JEST_SETUP_HINT}` });
+    if (jestNeedsSetup(env.cwd, manifest, testCommands)) checks.push({ status: 'warn', message: `npm test runs Jest: ${jestSetupHint(testCommands)}` });
     const esmWarning = jestEsmUnsupported(env.cwd, testCommands);
     if (esmWarning) checks.push({ status: 'warn', message: esmWarning });
     const lockfile = LOCKFILES.find((file) => fs.existsSync(path.join(env.cwd, file)));
