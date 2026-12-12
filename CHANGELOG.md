@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (2026-12-12)
 
 - Call sites in files **Vitest** transforms (TypeScript, ES modules) now point at
   the source line, not the transformed one: the recorder passes the frame it
