@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { findCandidates, parseBump, rejectReason, setupFor, type Gh } from '../src/study-find';
+
+describe('finding study candidates', () => {
+  it('reads Dependabot titles', () => {
+    assert.deepEqual(parseBump('Bump luxon from 3.6.1 to 3.7.2'), { pkg: 'luxon', from: '3.6.1', to: '3.7.2' });
+    assert.deepEqual(parseBump('chore(deps): bump date-fns from 3.6.0 to 4.4.0'), { pkg: 'date-fns', from: '3.6.0', to: '4.4.0' });
+    assert.deepEqual(parseBump('Bump @scope/pkg from 1.0.0 to 1.1.0 in /web'), { pkg: '@scope/pkg', from: '1.0.0', to: '1.1.0', dir: '/web' });
+    assert.deepEqual(parseBump('Bump yaml from 2.8.1 to 2.9.1 in /'), { pkg: 'yaml', from: '2.8.1', to: '2.9.1' }, 'the root folder');
+    assert.equal(parseBump('Bump the npm group with 3 updates'), undefined);
+  });
+
+  it('keeps direct dependencies in projects with a test script', () => {
+    const bump = { pkg: 'luxon', from: '1', to: '2' };
+    const scripts = { test: 'jest' };
+    assert.equal(rejectReason(bump, { dependencies: { luxon: '^1.0.0' }, scripts }), undefined);
+    assert.equal(rejectReason(bump, { devDependencies: { luxon: '^1.0.0' }, scripts }), undefined);
+    assert.equal(rejectReason(bump, { dependencies: { other: '1' }, scripts }), 'luxon is not a direct dependency');
+    assert.equal(rejectReason(bump, { dependencies: { luxon: '1' }, scripts: { test: 'echo "Error: no test specified" && exit 1' } }), 'no test script');
+    assert.equal(rejectReason(bump, undefined), 'no package.json at the root');
+    assert.match(rejectReason({ ...bump, dir: '/api' }, { dependencies: { luxon: '1' }, scripts }) ?? '', /\/api\/package\.json/);
+  });
+
+  it('adds the Jest setup file where a user would', () => {
+    assert.match(setupFor({ scripts: { test: 'react-scripts test' } }) ?? '', /src\/setupTests/);
+    assert.equal(setupFor({ scripts: { test: 'jest --ci' }, jest: {} }), "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'");
+    assert.equal(setupFor({ scripts: { test: 'jest --ci' } }), undefined, 'a jest.config file: left to the person adding it');
+    assert.equal(setupFor({ scripts: { test: 'vitest run' } }), undefined);
+  });
+
+  it('turns accepted pull requests into projects, one per repository', () => {
+    const manifest = (deps: Record<string, string>) => Buffer.from(JSON.stringify({ dependencies: deps, scripts: { test: 'vitest run' } })).toString('base64');
+    const responses: Record<string, string> = {
+      search: JSON.stringify([
+        { repository: { nameWithOwner: 'acme/shop' }, title: 'Bump luxon from 3.6.1 to 3.7.2', number: 7 },
+        { repository: { nameWithOwner: 'acme/shop' }, title: 'Bump luxon from 3.6.0 to 3.6.1', number: 5 },
+        { repository: { nameWithOwner: 'acme/lockfile-only' }, title: 'Bump luxon from 2.0.0 to 2.5.2', number: 3 },
+        { repository: { nameWithOwner: 'acme/fork' }, title: 'Bump luxon from 3.0.0 to 3.1.0', number: 2 },
+        { repository: { nameWithOwner: 'acme/listed' }, title: 'Bump luxon from 3.0.0 to 3.1.0', number: 9 },
+        { repository: { nameWithOwner: 'acme/other' }, title: 'Bump luxon-extra from 1.0.0 to 1.1.0', number: 4 },
+      ]),
+      'repos/acme/shop/pulls/7': JSON.stringify({ base: { sha: 'abc1234', repo: { fork: false } } }),
+      'repos/acme/shop/contents/package.json?ref=abc1234': manifest({ luxon: '^3.6.1' }),
+      'repos/acme/lockfile-only/pulls/3': JSON.stringify({ base: { sha: 'def5678', repo: { fork: false } } }),
+      'repos/acme/lockfile-only/contents/package.json?ref=def5678': manifest({ express: '^4.0.0' }),
+      'repos/acme/fork/pulls/2': JSON.stringify({ base: { sha: 'aaa1111', repo: { fork: true } } }),
+    };
+    const gh: Gh = (args) => {
+      const key = args[0] === 'search' ? 'search' : (args[1] as string);
+      const response = responses[key];
+      if (response === undefined) throw new Error(`unexpected gh ${args.join(' ')}`);
+      return response;
+    };
+    const skipped: string[] = [];
+    const projects = findCandidates('luxon', { gh, exclude: new Set(['acme/listed']), onSkip: (pr, reason) => skipped.push(`${pr.repo}#${pr.number}: ${reason}`) });
+
+    assert.deepEqual(projects, [
+      { name: 'shop: luxon 3.6.1 → 3.7.2', repo: 'https://github.com/acme/shop.git', commit: 'abc1234', package: 'luxon', to: '3.7.2', test: 'CI=true npm test' },
+    ]);
+    assert.deepEqual(skipped, [
+      'acme/shop#5: repository already listed',
+      'acme/lockfile-only#3: luxon is not a direct dependency',
+      'acme/fork#2: a fork',
+      'acme/listed#9: repository already listed',
+    ]);
+  });
+});
