@@ -21,6 +21,9 @@
   study, where a project run this way recorded nothing. CI records one. (#132)
 - `doctor` warns when `npm test` runs Jest older than 27 in ES module mode,
   where imports cannot be recorded. (#142)
+- `doctor` and `record` recognise **Create React App**'s `react-scripts test`
+  as Jest, and count the setup file in `src/setupTests`, where CRA keeps its Jest
+  setup. The hint says to add `import 'shadow-upgrade/jest';` there. (#140)
 
 ## 0.14.0 (2026-12-09)
 
