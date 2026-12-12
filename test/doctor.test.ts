@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { doctorChecks, doctorCommand, jestEsmUnsupported, jestNeedsSetup, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
+import { CRA_JEST_SETUP_HINT, doctorChecks, doctorCommand, JEST_SETUP_HINT, jestEsmUnsupported, jestNeedsSetup, jestSetupHint, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -147,6 +147,21 @@ describe('doctor', () => {
       assert.equal(jestEsmUnsupported(dir, ['node --experimental-vm-modules app.js']), undefined, 'not Jest');
       installJest('27.0.0');
       assert.equal(jestEsmUnsupported(dir, esm), undefined);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it("knows Create React App's react-scripts test runs Jest, with its setup in src/setupTests", () => {
+    const dir = tempDir('jest-cra');
+    try {
+      assert.equal(jestNeedsSetup(dir, {}, ['react-scripts test']), true);
+      assert.equal(jestNeedsSetup(dir, {}, ['react-scripts build']), false, 'not the tests');
+      assert.equal(jestSetupHint(['react-scripts test --watchAll=false']), CRA_JEST_SETUP_HINT);
+      assert.equal(jestSetupHint(['jest --ci']), JEST_SETUP_HINT);
+      fs.mkdirSync(path.join(dir, 'src'));
+      fs.writeFileSync(path.join(dir, 'src', 'setupTests.ts'), "import '@testing-library/jest-dom';\nimport 'shadow-upgrade/jest';\n");
+      assert.equal(jestNeedsSetup(dir, {}, ['react-scripts test']), false, 'set in src/setupTests.ts');
     } finally {
       removeDir(dir);
     }
