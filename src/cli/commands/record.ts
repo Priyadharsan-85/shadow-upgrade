@@ -9,7 +9,7 @@ import { PROJECT_URL } from '../../report';
 import { listRecorded } from '../../recordings';
 import { quoteShellArg } from '../../replay/install';
 import { parseFlags, parsePositiveInt, parseSampleRate, recordingsDir, UsageError, type CliContext } from '../context';
-import { JEST_SETUP_HINT, jestNeedsSetup, scriptsReplacingNodeOptions, scriptsRunBy } from './doctor';
+import { jestNeedsSetup, jestSetupHint, scriptsReplacingNodeOptions, scriptsRunBy } from './doctor';
 
 export const RECORD_HELP = `Usage: shadow-upgrade record [options] -- <command...>
 
@@ -145,7 +145,7 @@ export async function recordCommand(argv: string[], ctx: CliContext): Promise<nu
     }
     // The command, or a script it runs, starts Jest without the setup file.
     const commands = [commandLine(command), ...[...ran].map((name) => String((scripts as Record<string, unknown>)[name]))];
-    if (jestNeedsSetup(ctx.cwd, readPackageJson(ctx.cwd), commands)) ctx.stderr(`shadow-upgrade: this runs Jest: ${JEST_SETUP_HINT}\n`);
+    if (jestNeedsSetup(ctx.cwd, readPackageJson(ctx.cwd), commands)) ctx.stderr(`shadow-upgrade: this runs Jest: ${jestSetupHint(commands)}\n`);
     ctx.stderr(`shadow-upgrade: no calls were recorded. ${noCallsHint()}\nSee ${TROUBLESHOOTING_URL}\n`);
   } else {
     for (const entry of recorded) {
