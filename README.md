@@ -169,6 +169,7 @@ You get the report shown at the top of this page.
   not recording, so it can stay. `doctor` and `record` remind you if it is missing.
   Works with Jest 26 and later, and with Jest's ES module mode
   (`--experimental-vm-modules`) from Jest 27.
+  With Create React App, add `import 'shadow-upgrade/jest';` to `src/setupTests.js` instead.
 - **Check the setup first** with `npx shadow-upgrade doctor`: Node version,
   package.json and lockfile, the recordings folder and git, in one list.
 - **Record more than your tests.** Run the recorder against a staging server or a
