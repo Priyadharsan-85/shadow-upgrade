@@ -96,11 +96,18 @@ export function setupJest(globals: JestGlobals, env: NodeJS.ProcessEnv = process
     // (pnpm, npm link). Mocks are keyed by path, so the app's require(name) matches.
     jest.mock(file, () => load().wrapped);
     // By name for import: Jest resolves it with ES module conditions, which can
-    // pick another file than require() does in a package with both builds.
-    jest.unstable_mockModule?.(name, () => {
+    // pick another file than require() does in a package with both builds. Jest
+    // resolves it right away, from this file: when that fails (shadow-upgrade
+    // is a symlink), use the file the project resolves.
+    const esmFactory = () => {
       const { actual, wrapped } = load();
       return esmNamespace(wrapped, actual);
-    });
+    };
+    try {
+      jest.unstable_mockModule?.(name, esmFactory);
+    } catch {
+      jest.unstable_mockModule?.(file, esmFactory);
+    }
     mocked.push(name);
   }
   // Each test file runs in its own module registry: write what it recorded when it is done.
