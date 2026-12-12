@@ -92,7 +92,21 @@ recordings you made yourself.
 ## Choosing projects
 
 [`study/projects.json`](../study/projects.json) lists merged Dependabot pull
-requests found with GitHub search, for example:
+requests found with GitHub search. `scripts/study-find.js` does the search and
+the first checks below for you, through the GitHub CLI (`gh`, signed in):
+
+```bash
+npm run build
+node scripts/study-find.js luxon marked dayjs --exclude study/projects.json --out candidates.json
+```
+
+It prints why each pull request was skipped (not a direct dependency, no test
+script, a fork, a sub-folder), and writes the rest in the projects file format,
+with the commit before the upgrade and a Jest `setup` where one is needed. Run
+the candidates through the study container: only a candidate whose tests record
+calls belongs in `study/projects.json`.
+
+By hand, the search is:
 
 ```bash
 gh search prs "Bump dayjs from" --author "app/dependabot" --merged --limit 20 \
