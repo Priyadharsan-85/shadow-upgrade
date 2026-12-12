@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { doctorChecks, doctorCommand, jestNeedsSetup, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
+import { doctorChecks, doctorCommand, jestEsmUnsupported, jestNeedsSetup, scriptsReplacingNodeOptions, scriptsRunBy, type DoctorCheck, type DoctorEnvironment } from '../src/cli/commands/doctor';
 import type { CliContext } from '../src/cli/context';
 import { removeDir, tempDir } from './helpers';
 
@@ -127,6 +127,26 @@ describe('doctor', () => {
       assert.equal(jestNeedsSetup(dir, { jest: { setupFilesAfterEnv: ['shadow-upgrade/jest'] } }, ['jest']), false, 'set in package.json');
       fs.writeFileSync(path.join(dir, 'jest.config.js'), "module.exports = { setupFilesAfterEnv: ['shadow-upgrade/jest'] };\n");
       assert.equal(jestNeedsSetup(dir, {}, ['jest']), false, 'set in jest.config.js');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('warns when Jest older than 27 runs ES modules', () => {
+    const dir = tempDir('jest-esm');
+    const installJest = (version: string) => {
+      fs.mkdirSync(path.join(dir, 'node_modules', 'jest'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'node_modules', 'jest', 'package.json'), JSON.stringify({ name: 'jest', version }));
+    };
+    try {
+      const esm = ['node --experimental-vm-modules node_modules/.bin/jest'];
+      assert.equal(jestEsmUnsupported(dir, esm), undefined, 'Jest not installed: nothing to say');
+      installJest('26.6.3');
+      assert.match(jestEsmUnsupported(dir, esm) ?? '', /Jest 26\.6\.3 with ES modules .* from Jest 27/);
+      assert.equal(jestEsmUnsupported(dir, ['jest --ci']), undefined, 'not ES module mode');
+      assert.equal(jestEsmUnsupported(dir, ['node --experimental-vm-modules app.js']), undefined, 'not Jest');
+      installJest('27.0.0');
+      assert.equal(jestEsmUnsupported(dir, esm), undefined);
     } finally {
       removeDir(dir);
     }
