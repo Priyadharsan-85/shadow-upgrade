@@ -92,6 +92,23 @@ describe('the Jest setup file', () => {
       removeDir(esmDir);
     }
   });
+
+  it('mocks import by the resolved file when Jest cannot resolve the name from the setup file', () => {
+    const esmDir = tempDir('jest-setup-esm-linked');
+    try {
+      const fake = fakeJest({ [easydateFile]: easydate });
+      const esmFactories = new Map<string, () => unknown>();
+      // As Jest does when shadow-upgrade is a symlink outside the project: the name does not resolve.
+      const unstable_mockModule = (name: string, factory: () => unknown) => {
+        if (!name.includes('index.js')) throw new Error(`Cannot find module '${name}'`);
+        esmFactories.set(name, factory);
+      };
+      setupJest({ ...fake.globals, jest: { ...fake.globals.jest, unstable_mockModule } }, { SHADOW_PACKAGES: 'easydate', SHADOW_DIR: esmDir }, resolve);
+      assert.deepEqual([...esmFactories.keys()], [easydateFile]);
+    } finally {
+      removeDir(esmDir);
+    }
+  });
 });
 
 describe('esmNamespace', () => {
