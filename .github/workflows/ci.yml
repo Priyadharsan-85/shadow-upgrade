@@ -262,3 +262,10 @@ jobs:
           grep -F 'easydate@2.0.0: 1 calls' record.txt
           node "$CLI" check easydate --from-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-2" --to-dir "$GITHUB_WORKSPACE/test/fixtures/easydate-3" | tee check.txt
           grep -F 'compared 1 · same 0 · changed 1' check.txt
+      - name: Record the Jest run with shadow-upgrade linked, as pnpm and npm link install it
+        working-directory: ${{ runner.temp }}/jest-app
+        run: |
+          rm -rf node_modules/shadow-upgrade .shadow
+          ln -s "$GITHUB_WORKSPACE" node_modules/shadow-upgrade
+          node "$GITHUB_WORKSPACE/dist/cli/index.js" record -p easydate -- npx jest 2>&1 | tee linked.txt
+          grep -F 'easydate@2.0.0: 1 calls' linked.txt
