@@ -74,13 +74,13 @@ describe('the Jest setup file', () => {
   it('replaces them for import too when Jest runs ES modules, sharing one proxy with require()', () => {
     const esmDir = tempDir('jest-setup-esm');
     try {
-      const fake = fakeJest({ easydate });
+      const fake = fakeJest({ [easydateFile]: easydate });
       const esmFactories = new Map<string, () => unknown>();
       const globals = { ...fake.globals, jest: { ...fake.globals.jest, unstable_mockModule: (name: string, factory: () => unknown) => esmFactories.set(name, factory) } };
       setupJest(globals, { SHADOW_PACKAGES: 'easydate', SHADOW_DIR: esmDir }, resolve);
 
       const namespace = (esmFactories.get('easydate') as () => Record<string, unknown>)();
-      const required = (fake.factories.get('easydate') as () => unknown)();
+      const required = (fake.factories.get(easydateFile) as () => unknown)();
       assert.equal(namespace.default, required, 'import and require() see the same proxy');
       assert.equal((namespace.format as (ms: number) => string)(Date.UTC(2026, 11, 5)), '05/12/2026');
       assert.equal(namespace.DEFAULT_FORMAT, 'DD/MM/YYYY', 'constants are exported as they are');
