@@ -30,8 +30,10 @@ export interface StudyRow {
   to?: string;
   verdict?: Verdict;
   totals?: Totals;
-  /** Labels of the changed groups, most severe first. */
+  /** Labels of the changed or breaking groups, most severe first, each once. */
   changes: string[];
+  /** Labels of the minor (`info`) differences, each once. */
+  minor?: string[];
   /** Why calls were not compared, most common first (the report's `reasons`). */
   reasons?: ReasonCount[];
   durationMs?: number;
@@ -100,7 +102,8 @@ export async function runStudy(cases: StudyCase[], options: StudyOptions): Promi
         to: report.to.version,
         verdict: report.verdict,
         totals: report.totals,
-        changes: report.groups.map((group) => group.label),
+        changes: unique(report.groups.filter((group) => group.severity !== 'info').map((group) => group.label)),
+        minor: unique(report.groups.filter((group) => group.severity === 'info').map((group) => group.label)),
         ...(report.reasons ? { reasons: report.reasons } : {}),
         durationMs: report.durationMs,
       });
@@ -110,6 +113,8 @@ export async function runStudy(cases: StudyCase[], options: StudyOptions): Promi
   }
   return rows;
 }
+
+const unique = (labels: string[]): string[] => [...new Set(labels)];
 
 const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
@@ -134,17 +139,17 @@ const STEP_LABELS: Record<string, string> = {
  */
 export function studyMarkdown(rows: StudyRow[], notRecorded: NotRecorded[] = []): string {
   const lines = [
-    '| Case | Upgrade | Verdict | Compared | Changed | Unstable | Not replayed | Changes found |',
-    '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
+    '| Case | Upgrade | Verdict | Compared | Changed | Minor | Unstable | Not replayed | Changes found |',
+    '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |',
   ];
   for (const row of rows) {
     if (row.error !== undefined || !row.totals) {
-      lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` | error | | | | | ${cell(row.error ?? 'no result')} |`);
+      lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` | error | | | | | | ${cell(row.error ?? 'no result')} |`);
       continue;
     }
     const t = row.totals;
     const changes = row.changes.length > 0 ? row.changes.map((label) => `\`${cell(label)}\``).join(', ') : '—';
-    lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` ${row.from} → ${row.to} | ${row.verdict} | ${t.compared} | ${t.changed} | ${t.unstable} | ${t.skipped + t.unreachable} | ${changes} |`);
+    lines.push(`| ${cell(row.name)} | \`${cell(row.pkg)}\` ${row.from} → ${row.to} | ${row.verdict} | ${t.compared} | ${t.changed} | ${t.minor} | ${t.unstable} | ${t.skipped + t.unreachable} | ${changes} |`);
   }
   const done = rows.filter((row) => row.totals);
   const sum = (key: keyof Totals) => done.reduce((total, row) => total + (row.totals?.[key] ?? 0), 0);
@@ -152,8 +157,14 @@ export function studyMarkdown(rows: StudyRow[], notRecorded: NotRecorded[] = [])
   lines.push(
     '',
     `${rows.length} upgrade${rows.length === 1 ? '' : 's'}, ${done.length} checked, ${flagged} with behaviour changes. ` +
-      `${sum('compared')} calls compared, ${sum('changed')} changed, ${sum('unstable')} unstable, ${sum('skipped') + sum('unreachable')} not replayed.`,
+      `${sum('compared')} calls compared, ${sum('changed')} changed, ${sum('minor')} with minor differences, ${sum('unstable')} unstable, ${sum('skipped') + sum('unreachable')} not replayed.`,
   );
+  // Minor differences do not change the verdict, but stay visible.
+  const withMinor = done.filter((row) => row.minor && row.minor.length > 0);
+  if (withMinor.length > 0) {
+    lines.push('', '### Minor differences', '', 'Differences reported as `info`, such as a property the new version adds. They do not make an upgrade unsafe.', '');
+    for (const row of withMinor) lines.push(`- **${cell(row.name)}**: ${(row.minor ?? []).map((label) => `\`${cell(label)}\``).join(', ')}`);
+  }
   // Why calls were not compared, per case: the first thing to look at when a column is large.
   const explained = done.filter((row) => row.reasons && row.reasons.length > 0);
   if (explained.length > 0) {
