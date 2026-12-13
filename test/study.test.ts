@@ -58,9 +58,9 @@ describe('study', () => {
       { name: 'a|b', pkg: 'easydate', from: '2.0.0', to: '3.0.0', verdict: 'review', totals, changes: ['easydate.format()'] },
       { name: 'broken', pkg: 'x', changes: [], error: 'No recordings found' },
     ]);
-    assert.match(markdown, /\| a\\\|b \| `easydate` 2\.0\.0 → 3\.0\.0 \| review \| 2 \| 1 \| 1 \| 0 \| `easydate\.format\(\)` \|/);
+    assert.match(markdown, /\| a\\\|b \| `easydate` 2\.0\.0 → 3\.0\.0 \| review \| 2 \| 1 \| 0 \| 1 \| 0 \| `easydate\.format\(\)` \|/);
     assert.match(markdown, /\| broken \| `x` \| error \|/);
-    assert.match(markdown, /2 upgrades, 1 checked, 1 with behaviour changes\. 2 calls compared, 1 changed, 1 unstable, 0 not replayed\./);
+    assert.match(markdown, /2 upgrades, 1 checked, 1 with behaviour changes\. 2 calls compared, 1 changed, 0 with minor differences, 1 unstable, 0 not replayed\./);
     assert.doesNotMatch(markdown, /Why calls were not compared/, 'no section without reasons');
   });
 
@@ -70,6 +70,15 @@ describe('study', () => {
       { name: 'site', pkg: 'marked', from: '1.0.0', to: '1.1.0', verdict: 'safe', totals, changes: [], reasons: [{ status: 'skipped', reason: 'arguments contain functions or promises', calls: 2 }] },
     ]);
     assert.match(markdown, /### Why calls were not compared\n\n- \*\*site\*\*\n {2}- not replayed \(2\): arguments contain functions or promises/);
+  });
+
+  it('counts minor differences apart from changes, and names them in their own section', () => {
+    const totals = { recorded: 4, compared: 4, same: 1, changed: 0, minor: 3, noise: 0, unstable: 0, skipped: 0, unreachable: 0 };
+    const markdown = studyMarkdown([
+      { name: 'site', pkg: 'marked', from: '18.2.1', to: '18.4.0', verdict: 'safe', totals, changes: [], minor: ['new marked.Marked()'] },
+    ]);
+    assert.match(markdown, /\| safe \| 4 \| 0 \| 3 \| 0 \| 0 \| — \|/, 'no changes found, 3 minor');
+    assert.match(markdown, /### Minor differences\n\n.*\n\n- \*\*site\*\*: `new marked\.Marked\(\)`/);
   });
 
   it('lists the projects that could not be recorded, grouped by step, most common first', () => {
