@@ -17,13 +17,25 @@ const { parseArgs } = require('node:util');
 
 const USAGE = 'Usage: node scripts/study-find.js <package…> [--limit <n>] [--exclude <projects.json>] [--out <file>]\n';
 
-// GitHub's search API allows few requests a minute: pause between calls.
+// GitHub's search API allows few requests a minute: pause between calls, and
+// wait longer when it answers that the rate limit was exceeded.
 const PAUSE_MS = 2000;
-const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PAUSE_MS);
+const RATE_LIMIT_WAITS_MS = [60_000, 120_000];
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 function gh(args) {
-  pause();
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  for (let attempt = 0; ; attempt++) {
+    sleep(PAUSE_MS);
+    try {
+      return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      const message = `${error.stderr ?? ''}${error.message}`;
+      const wait = RATE_LIMIT_WAITS_MS[attempt];
+      if (!/rate limit/i.test(message) || wait === undefined) throw error;
+      process.stderr.write(`study-find:   GitHub's rate limit: waiting ${wait / 1000} s\n`);
+      sleep(wait);
+    }
+  }
 }
 
 function main() {
@@ -59,12 +71,19 @@ function main() {
   const projects = [];
   for (const pkg of positionals) {
     process.stderr.write(`study-find: ${pkg}\n`);
-    const found = find.findCandidates(pkg, {
-      gh,
-      limit,
-      exclude,
-      onSkip: (pr, reason) => process.stderr.write(`study-find:   skipped ${pr.repo}#${pr.number}: ${reason}\n`),
-    });
+    let found;
+    try {
+      found = find.findCandidates(pkg, {
+        gh,
+        limit,
+        exclude,
+        onSkip: (pr, reason) => process.stderr.write(`study-find:   skipped ${pr.repo}#${pr.number}: ${reason}\n`),
+      });
+    } catch (error) {
+      // Keep what the other packages found.
+      process.stderr.write(`study-find:   could not search ${pkg}: ${String(error.stderr || error.message).trim().split('\n')[0]}\n`);
+      continue;
+    }
     for (const project of found) exclude.add(project.repo.replace(/^https:\/\/github\.com\/|\.git$/g, ''));
     process.stderr.write(`study-find:   ${found.length} candidate${found.length === 1 ? '' : 's'}\n`);
     projects.push(...found);
