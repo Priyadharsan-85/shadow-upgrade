@@ -7,4 +7,4 @@ if [ "$collected" -ne 0 ]; then
   echo "study: no project could be recorded; see the messages above." >&2
   exit "$collected"
 fi
-node /shadow-upgrade/scripts/study.js /study/cases.json --out /study/results.md --json /study/results.json --cache-dir /work/.cache
+node /shadow-upgrade/scripts/study.js /study/cases.json --out /study/results.md --json /study/results.json --cache-dir /work/.cache --not-recorded /study/not-recorded.json
