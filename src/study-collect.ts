@@ -30,7 +30,11 @@ export interface StudyProject {
   fromDir?: string;
   /** The command that runs the project's tests, e.g. `npm test`. */
   test: string;
-  /** The install command; `npm ci --ignore-scripts` by default, `""` to skip. */
+  /**
+   * The install command, `""` to skip. By default it follows the lockfile:
+   * `npm ci`, `pnpm install --frozen-lockfile` or `yarn install` with a frozen
+   * lockfile, all without install scripts.
+   */
   install?: string;
   /**
    * A command run after install and before recording, for what a user adds
@@ -81,7 +85,19 @@ export interface CollectResult {
   problems: CollectProblem[];
 }
 
-const DEFAULT_INSTALL = 'npm ci --ignore-scripts';
+/**
+ * The install command for a checked-out project, from its lockfile, so the
+ * project gets exactly the versions it ran with. npm's lockfile wins when there
+ * are several; with none, `npm ci` fails and says why.
+ */
+export function defaultInstall(projectDir: string): string {
+  const has = (file: string) => fs.existsSync(path.join(projectDir, file));
+  if (has('package-lock.json') || has('npm-shrinkwrap.json')) return 'npm ci --ignore-scripts';
+  if (has('pnpm-lock.yaml')) return 'pnpm install --frozen-lockfile --ignore-scripts';
+  // Yarn 2 and later keep their settings in .yarnrc.yml and use other flags.
+  if (has('yarn.lock')) return has('.yarnrc.yml') ? 'yarn install --immutable --mode=skip-build' : 'yarn install --frozen-lockfile --ignore-scripts';
+  return 'npm ci --ignore-scripts';
+}
 
 /** Checks a parsed projects file; throws with the project number on a problem. */
 export function validateProjects(value: unknown): StudyProject[] {
@@ -118,6 +134,18 @@ const runShell: Exec = (command, cwd, timeoutMs) => {
 
 /** The last few lines of a command's output, for a readable problem. */
 const tail = (output: string): string => output.trim().split(/\r?\n/).slice(-3).join(' / ') || 'no output';
+
+/**
+ * Why an install failed. npm ends its output with where the log is, so its
+ * first error lines (the code and the explanation) say more than the last ones.
+ */
+export function installProblem(output: string): string {
+  const reasons = output
+    .split(/\r?\n/)
+    .filter((line) => /^npm (error|ERR!) \S/.test(line) && !/A complete log|npm help|For a full report|\/_logs\//.test(line))
+    .slice(0, 3);
+  return reasons.length > 0 ? reasons.join(' / ') : tail(output);
+}
 
 /**
  * Links the shadow-upgrade package that `cli` belongs to into the project's
@@ -178,11 +206,11 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
       fail('checkout', tail(checkedOut.output));
       continue;
     }
-    const install = project.install ?? DEFAULT_INSTALL;
+    const install = project.install ?? defaultInstall(dir);
     if (install !== '') {
       const installed = exec(install, dir, timeoutMs);
       if (installed.status !== 0) {
-        fail('install', tail(installed.output));
+        fail('install', installProblem(installed.output));
         continue;
       }
     }
