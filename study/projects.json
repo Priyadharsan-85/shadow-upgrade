@@ -126,5 +126,46 @@
     "package": "js-yaml",
     "to": "5.5.1",
     "test": "CI=true npm test"
+  },
+  {
+    "name": "vega: marked 18.2.1 → 18.4.0",
+    "repo": "https://github.com/hoornet/vega.git",
+    "commit": "97d798b304e58bbb6765244d5f8ae60f643c19ff",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "hubot-ollama: marked 18.3.0 → 18.4.0",
+    "repo": "https://github.com/stephenyeargin/hubot-ollama.git",
+    "commit": "ba32738bcac2494c83c6148f35200bdadb71891b",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "jumble-hive: dayjs 1.11.20 → 1.11.23",
+    "repo": "https://github.com/HiveTalk/jumble-hive.git",
+    "commit": "c88c76232329ed01f895d8c6466d076d3e5caf82",
+    "package": "dayjs",
+    "to": "1.11.23",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "expression-language: dayjs 1.11.21 → 1.11.23",
+    "repo": "https://github.com/jameskfry/expression-language.git",
+    "commit": "ba82298d4864b3ba789fece107c86013aa16b368",
+    "package": "dayjs",
+    "to": "1.11.23",
+    "setup": "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "Promo_Supply_V2: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/adm01-debug/Promo_Supply_V2.git",
+    "commit": "002d1e964792e739c6473a2e6c93b1bd613c5ed4",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
   }
 ]
