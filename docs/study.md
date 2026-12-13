@@ -8,6 +8,68 @@ This page describes how to run it. Recording runs each project's install and
 tests, so it happens in a disposable container; comparing replays the
 recordings sandboxed, as `shadow-upgrade check` does.
 
+## Results (13 December 2026)
+
+The study container ran on 34 real upgrades found with
+[`study-find`](#choosing-projects): pull requests from Dependabot or Renovate
+that bump `marked`, `date-fns`, `dayjs`, `luxon`, `semver`, `yaml` or
+`js-yaml`. 21 could be recorded; those are listed in
+[`study/projects.json`](../study/projects.json).
+
+**21 upgrades, 0 with behaviour changes. 4,875 calls compared, 0 changed.**
+Four of the upgrades cross a major version (date-fns 3 to 4); the others are
+fix or feature releases. None changed what these projects' calls return, and no
+change was reported, so there were no false positives to check.
+
+| Case | Compared | Changed | Minor | Unstable | Not replayed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| cooks: marked 18.1.3 → 18.3.0 | 3 | 0 | 0 | 0 | 0 |
+| staticreturn.github.io: marked 18.3.0 → 18.4.0 | 264 | 0 | 0 | 0 | 0 |
+| TripSplit: date-fns 3.6.0 → 4.4.0 | 46 | 0 | 0 | 0 | 0 |
+| kid-cal: date-fns 4.1.0 → 4.4.0 | 12 | 0 | 0 | 0 | 0 |
+| nikalBudget: date-fns 3.6.0 → 4.4.0 | 13 | 0 | 0 | 0 | 0 |
+| job-application-tracker: date-fns 3.6.0 → 4.4.0 | 25 | 0 | 0 | 0 | 0 |
+| frisbee-tracker: luxon 3.7.1 → 3.7.2 | 26 | 0 | 0 | 0 | 0 |
+| sikutisa.github.io: marked 18.3.0 → 18.4.0 | 10 | 0 | 0 | 0 | 0 |
+| hanselwei.dev: marked 18.1.1 → 18.4.0 | 108 | 0 | 6 | 5 | 0 |
+| costajohnt.github.io: marked 18.1.2 → 18.4.0 | 59 | 0 | 5 | 21 | 0 |
+| dojo: marked 18.2.1 → 18.4.0 | 23 | 0 | 21 | 0 | 0 |
+| markdown-html-converter: marked 18.2.0 → 18.4.0 | 12 | 0 | 0 | 0 | 0 |
+| html-server: marked 18.2.1 → 18.3.0 | 4013 | 0 | 2898 | 248 | 86 |
+| ex-11-05e-dependabot: semver 7.5.0 → 7.5.2 | 1 | 0 | 0 | 0 | 0 |
+| eurovis-28: yaml 2.8.1 → 2.9.1 | 36 | 0 | 0 | 0 | 0 |
+| uk.thechels.tools: js-yaml 5.5.0 → 5.5.1 | 44 | 0 | 0 | 0 | 0 |
+| vega: marked 18.2.1 → 18.4.0 | 20 | 0 | 0 | 0 | 10 |
+| hubot-ollama: marked 18.3.0 → 18.4.0 | 94 | 0 | 47 | 0 | 0 |
+| jumble-hive: dayjs 1.11.20 → 1.11.23 | 52 | 0 | 26 | 0 | 0 |
+| expression-language: dayjs 1.11.21 → 1.11.23 | 8 | 0 | 1 | 0 | 0 |
+| Promo_Supply_V2: date-fns 3.6.0 → 4.4.0 | 6 | 0 | 0 | 395 | 0 |
+
+What the other columns mean here:
+
+- **Minor** (3,004 calls): differences reported as `info`, which do not make an
+  upgrade unsafe. For `marked` they are the minified class names of objects
+  such as `new Marked()` (for example `ne` became `se` between builds); for
+  `dayjs` they are info-level differences in the object `dayjs()` returns.
+- **Unstable** (669 calls): the recorded result could not be reproduced even
+  on the old version, so the call was not compared. Most are in html-server
+  (248) and Promo_Supply_V2 (395), whose recorded results depend on setup the
+  replay cannot see.
+- **Not replayed** (96 calls): in html-server and vega the new version asked a
+  callback something that was not recorded, and in html-server some callbacks
+  were called more than 1,000 times.
+
+13 of the 34 projects could not be recorded: 10 failed to install in the
+container (`npm ci` errors, peer-dependency conflicts, one network error), and
+in 3 the tests never loaded the package from the project's own code, so there
+was nothing to record.
+
+What this shows: on real projects the tool records and replays thousands of
+calls without false alarms. What it does not show yet: how often it catches a
+real break, since none of these upgrades had one. The
+[examples](../examples/quickcart) show it catching breaking changes on
+purpose-built upgrades.
+
 ## The quick way: the study container
 
 List the projects in `study/projects.json`, one entry per upgrade, at the
