@@ -63,7 +63,9 @@ every change, so the container keeps working.
 
 The results say, for each upgrade, why calls were not compared (the same
 reasons as a report). A project whose tests loaded the package but never called
-it counts as "no calls recorded", not as a result.
+it counts as "nothing recorded", not as a result. The projects that could not be
+recorded, and why, are written to `study/not-recorded.json` and listed at the end
+of `study/results.md`, so the results show how many candidates were tried.
 
 The clones and recordings live in `/work` inside the container and are deleted
 with it. To keep them, for example to look at a recording or re-run one check,
