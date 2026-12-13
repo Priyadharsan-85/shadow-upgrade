@@ -3,6 +3,7 @@
 //
 //   npm run build
 //   node scripts/study.js study/cases.json [--out results.md] [--json results.json] [--timeout 120] [--cache-dir .study-cache]
+//     [--not-recorded study/not-recorded.json]
 //
 // Each case points at recordings that already exist (made with
 // `shadow-upgrade record`); see docs/study.md. Nothing is recorded here, and
@@ -16,10 +17,10 @@ const { parseArgs } = require('node:util');
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: 'string' }, json: { type: 'string' }, timeout: { type: 'string' }, 'cache-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { out: { type: 'string' }, json: { type: 'string' }, 'not-recorded': { type: 'string' }, timeout: { type: 'string' }, 'cache-dir': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   if (values.help || positionals.length !== 1) {
-    process.stdout.write('Usage: node scripts/study.js <cases.json> [--out results.md] [--json results.json] [--timeout <seconds>] [--cache-dir <folder>]\n');
+    process.stdout.write('Usage: node scripts/study.js <cases.json> [--out results.md] [--json results.json] [--timeout <seconds>] [--cache-dir <folder>] [--not-recorded <not-recorded.json>]\n');
     return values.help ? 0 : 2;
   }
   let study;
@@ -40,7 +41,8 @@ async function main() {
     ...(values['cache-dir'] ? { cacheDir: path.resolve(values['cache-dir']) } : {}),
     onCase: (item, index) => process.stderr.write(`study: [${index + 1}/${cases.length}] ${item.name ?? item.pkg}\n`),
   });
-  const markdown = study.studyMarkdown(rows);
+  const notRecorded = values['not-recorded'] ? JSON.parse(fs.readFileSync(path.resolve(values['not-recorded']), 'utf8')) : [];
+  const markdown = study.studyMarkdown(rows, notRecorded);
   if (values.out) fs.writeFileSync(path.resolve(values.out), markdown);
   else process.stdout.write(markdown);
   if (values.json) fs.writeFileSync(path.resolve(values.json), `${JSON.stringify(rows, null, 2)}\n`);
