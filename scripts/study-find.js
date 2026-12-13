@@ -87,10 +87,11 @@ function main() {
     for (const project of found) exclude.add(project.repo.replace(/^https:\/\/github\.com\/|\.git$/g, ''));
     process.stderr.write(`study-find:   ${found.length} candidate${found.length === 1 ? '' : 's'}\n`);
     projects.push(...found);
+    // Save after each package: the search is slow, and what was found stays usable if it stops.
+    if (values.out) fs.writeFileSync(values.out, `${JSON.stringify(projects, null, 2)}\n`);
   }
-  const json = `${JSON.stringify(projects, null, 2)}\n`;
-  if (values.out) fs.writeFileSync(values.out, json);
-  else process.stdout.write(json);
+  if (values.out) fs.writeFileSync(values.out, `${JSON.stringify(projects, null, 2)}\n`);
+  else process.stdout.write(`${JSON.stringify(projects, null, 2)}\n`);
   return 0;
 }
 
