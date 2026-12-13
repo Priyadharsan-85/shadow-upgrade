@@ -160,9 +160,10 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
     '',
     HEADLINE[report.verdict],
     '',
-    '| Calls compared | Same | Changed | Unstable | Not replayed |',
-    '| ---: | ---: | ---: | ---: | ---: |',
-    `| ${t.compared} | ${t.same + t.noise} | ${t.changed + t.minor} | ${t.unstable} | ${t.skipped + t.unreachable} |`,
+    // Minor (info) differences are not changes: their own column, only when there are any.
+    `| Calls compared | Same | Changed |${t.minor > 0 ? ' Minor |' : ''} Unstable | Not replayed |`,
+    `| ---: | ---: | ---: |${t.minor > 0 ? ' ---: |' : ''} ---: | ---: |`,
+    `| ${t.compared} | ${t.same + t.noise} | ${t.changed} |${t.minor > 0 ? ` ${t.minor} |` : ''} ${t.unstable} | ${t.skipped + t.unreachable} |`,
     '',
   ];
 
