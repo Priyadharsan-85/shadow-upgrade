@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { runStudy } from '../src/study';
-import { collectRecordings, projectFolder, validateProjects, type StudyProject } from '../src/study-collect';
+import { collectRecordings, projectFolder, validateProjects, type Exec, type StudyProject } from '../src/study-collect';
 import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
@@ -103,6 +103,36 @@ describe('collecting the study recordings', () => {
     assert.ok(fs.existsSync(path.join(work, 'with-setup', 'setup-ran')), 'setup ran before recording');
     assert.equal(fs.realpathSync(path.join(work, 'with-setup', 'node_modules', 'shadow-upgrade')), fs.realpathSync(repoRoot));
     assert.deepEqual(problems.map((problem) => [problem.name, problem.step]), [['setup fails', 'setup']]);
+  });
+
+  it('resumes: reuses a project already recorded at its commit, and records the rest', () => {
+    const resumeWork = tempDir('study-resume');
+    try {
+      const project = { name: 'shop', repo: origin, commit, package: 'easydate', to: '3.0.0', test: 'node app.js', install: '' };
+      const casesFile = path.join(resumeWork, 'cases.json');
+      // An earlier, interrupted run recorded it.
+      assert.equal(collectRecordings(validateProjects([project]), { work: resumeWork, casesFile, cli: CLI }).cases.length, 1);
+
+      const commands: string[] = [];
+      const exec: Exec = (command, cwd, timeoutMs) => {
+        commands.push(command.split(' ')[0] === 'git' ? command.split(' ').slice(0, 2).join(' ') : command);
+        const result = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs });
+        return { status: result.status, output: `${result.stdout}${result.stderr}` };
+      };
+      const resumed: string[] = [];
+      const result = collectRecordings(validateProjects([project]), { work: resumeWork, casesFile, cli: CLI, exec, resume: true, onResume: (p) => resumed.push(p.name ?? '') });
+      assert.deepEqual(result.cases.map((entry) => entry.name), ['shop']);
+      assert.deepEqual(resumed, ['shop']);
+      assert.deepEqual(commands, ['git rev-parse'], 'no checkout, install or recording');
+
+      // Listed at another commit, it is recorded again.
+      commands.length = 0;
+      const elsewhere = { ...project, commit: commit.slice(0, 7).replace(/^./, (c) => (c === 'a' ? 'b' : 'a')) };
+      collectRecordings(validateProjects([elsewhere]), { work: resumeWork, casesFile, cli: CLI, exec, resume: true });
+      assert.ok(commands.includes('git checkout'), 'the project is checked out again');
+    } finally {
+      removeDir(resumeWork);
+    }
   });
 
   it('checks the projects file', () => {
