@@ -256,7 +256,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - uses: Priyadharsan-85/shadow-upgrade@v0 # or pin an exact release, e.g. @v0.15.0
+      - uses: Priyadharsan-85/shadow-upgrade@v1 # or pin an exact release, e.g. @v1.0.0
         with:
           record-command: npm test # records on the base branch; omit to use committed recordings
           fail-on: breaking         # or: changed, never
@@ -281,7 +281,7 @@ Outputs: `report` (path of the Markdown report), `json-report` (path of the
 reached, `2` error). For example, to label pull requests with a breaking change:
 
 ```yaml
-      - uses: Priyadharsan-85/shadow-upgrade@v0
+      - uses: Priyadharsan-85/shadow-upgrade@v1
         id: shadow
         with:
           fail-on: never
@@ -443,7 +443,7 @@ console.log(renderMarkdown(report));
 
 ## Status
 
-shadow-upgrade is **usable today, before 1.0**. What that means in practice:
+shadow-upgrade is **stable** (1.0). What that means in practice:
 
 - **Ready:** the CLI and the GitHub Action, end to end, on Linux, macOS and
   Windows with Node 20, 22 and 24 (every release is tested on all nine). Recording
@@ -458,14 +458,13 @@ shadow-upgrade is **usable today, before 1.0**. What that means in practice:
   false changes. None of them had a real break either, so how often it catches
   one in the wild is still to be measured; the [examples](examples/quickcart)
   show it catching breaking changes on purpose.
-- **Stable to build on:** the [recording format](docs/recording-format.md#stability)
+- **Stable to build on:** commands and command-line flags, the GitHub Action's
+  inputs and outputs, the [recording format](docs/recording-format.md#stability)
   (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
-  1). Fields can be added; removing or changing one needs a new major version.
-- **May still change before 1.0:** command-line flags and the wording of
-  reports. Release notes call out any change.
-
-What remains for 1.0 is tracked in
-[#80](https://github.com/Priyadharsan-85/shadow-upgrade/issues/80).
+  1). They follow semver: options and fields can be added; removing or changing
+  one needs a new major version.
+- **Can improve in any release:** the wording of the text and Markdown
+  reports, which are written for people. Scripts should read the JSON report.
 
 ## Roadmap
 

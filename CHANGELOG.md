@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0 (2026-12-13)
+
+shadow-upgrade is stable. From this release on, commands, command-line flags
+and the GitHub Action's inputs and outputs follow semver, as the recording
+format and the JSON report already did: removing or changing one needs a new
+major version. The wording of the text and Markdown reports can still improve
+in any release; scripts should read the JSON report. The GitHub Action moves to
+the `v1` tag; `v0` stays at 0.15.0.
+
+- **The upgrade study has results.** It replayed 21 real Dependabot and
+  Renovate upgrades from open-source projects (`marked`, `date-fns`, `dayjs`,
+  `luxon`, `semver`, `yaml`, `js-yaml`): 4,875 calls compared, none changed,
+  and no false changes reported. The table, and why 13 other projects could
+  not be recorded, are in [docs/study.md](docs/study.md). (#161)
+- The text summary and the Markdown report count **minor differences** apart
+  from changes: `changed` now counts only real changes, followed by
+  `· minor N` (a Minor column in Markdown) when there are any. Before, an
+  upgrade with only `info` differences showed them as changed. (#159)
+- The study tooling: `study-collect --resume` continues a run that stopped
+  partway (#151); the results list the projects that could not be recorded and
+  why (#149) and count minor differences apart (#153); `study-find` waits out
+  GitHub's rate limit (#147) and saves its candidates after each package (#157).
+
 ## 0.15.0 (2026-12-12)
 
 - Call sites in files **Vitest** transforms (TypeScript, ES modules) now point at
