@@ -106,6 +106,10 @@ with the commit before the upgrade and a Jest `setup` where one is needed. Run
 the candidates through the study container: only a candidate whose tests record
 calls belongs in `study/projects.json`.
 
+GitHub's search allows few requests a minute. The script pauses between calls,
+waits when GitHub says the rate limit was exceeded, and goes on with the other
+packages if one still fails.
+
 By hand, the search is:
 
 ```bash
