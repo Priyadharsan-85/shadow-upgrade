@@ -75,6 +75,14 @@ mount a folder there too:
 docker run --rm -v "$PWD/study:/study" -v "$PWD/.study-work:/work" shadow-study
 ```
 
+If a run stops partway (Docker restarts, the machine sleeps), run it again with
+the same `/work` and `--resume`: projects already recorded at their commit are
+reused, and only the rest are recorded:
+
+```bash
+docker run --rm -v "$PWD/study:/study" -v shadow-study-work:/work shadow-study --resume
+```
+
 On Windows and macOS, installing into a folder shared with the host is slow;
 a Docker volume (`-v shadow-study-work:/work`) keeps them inside Docker and is
 much faster.
