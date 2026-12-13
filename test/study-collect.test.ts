@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { runStudy } from '../src/study';
-import { collectRecordings, projectFolder, validateProjects, type Exec, type StudyProject } from '../src/study-collect';
+import { collectRecordings, defaultInstall, installProblem, projectFolder, validateProjects, type Exec, type StudyProject } from '../src/study-collect';
 import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
@@ -149,5 +149,42 @@ describe('collecting the study recordings', () => {
     assert.equal(projectFolder(project), 'web-app-scope-pkg');
     assert.equal(projectFolder({ ...project, name: '../../etc' }), 'etc');
     assert.equal(projectFolder({ ...project, name: '..' }), 'project', 'never a path out of the work folder');
+  });
+});
+
+describe('installing a study project', () => {
+  it('installs with the package manager whose lockfile the project has', () => {
+    const dir = tempDir('study-lockfile');
+    try {
+      const write = (file: string) => fs.writeFileSync(path.join(dir, file), '');
+      assert.equal(defaultInstall(dir), 'npm ci --ignore-scripts', 'no lockfile: npm ci says what is missing');
+      write('yarn.lock');
+      assert.equal(defaultInstall(dir), 'yarn install --frozen-lockfile --ignore-scripts');
+      write('.yarnrc.yml');
+      assert.equal(defaultInstall(dir), 'yarn install --immutable --mode=skip-build', 'Yarn 2 and later');
+      write('pnpm-lock.yaml');
+      assert.equal(defaultInstall(dir), 'pnpm install --frozen-lockfile --ignore-scripts');
+      write('package-lock.json');
+      assert.equal(defaultInstall(dir), 'npm ci --ignore-scripts', "npm's lockfile wins");
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('keeps the lines that say why npm failed, not where its log is', () => {
+    const output = [
+      'npm error code EUSAGE',
+      'npm error',
+      'npm error The `npm ci` command can only install with an existing package-lock.json or',
+      'npm error npm-shrinkwrap.json with lockfileVersion >= 1.',
+      'npm error',
+      'npm error Run "npm help ci" for more info',
+      'npm error A complete log of this run can be found in: /home/node/.npm/_logs/2026-12-13T16_09_17_585Z-debug-0.log',
+    ].join('\n');
+    assert.equal(
+      installProblem(output),
+      'npm error code EUSAGE / npm error The `npm ci` command can only install with an existing package-lock.json or / npm error npm-shrinkwrap.json with lockfileVersion >= 1.',
+    );
+    assert.equal(installProblem('ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile"\nfirst\nsecond'), 'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" / first / second', 'other tools: the last lines');
   });
 });
