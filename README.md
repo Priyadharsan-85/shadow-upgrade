@@ -452,11 +452,12 @@ shadow-upgrade is **usable today, before 1.0**. What that means in practice:
 - **Use with care:** recording production traffic. Read
   [Recording real traffic](docs/production.md) and use `--sample`; see the
   measured costs on the [performance page](docs/performance.md).
-- **Not proven yet:** how often it finds real problems in real upgrades, and
-  how often it is wrong. That is what the [upgrade study](docs/study.md) will
-  measure: it runs in a disposable container on a list of real Dependabot
-  upgrades ([`study/projects.json`](study/projects.json)), and its results will
-  be published here.
+- **Measured on real upgrades:** the [upgrade study](docs/study.md#results-13-december-2026)
+  replayed 21 real Dependabot and Renovate upgrades from open-source projects
+  (4,875 calls compared). None changed behaviour, and the tool reported no
+  false changes. None of them had a real break either, so how often it catches
+  one in the wild is still to be measured; the [examples](examples/quickcart)
+  show it catching breaking changes on purpose.
 - **Stable to build on:** the [recording format](docs/recording-format.md#stability)
   (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
   1). Fields can be added; removing or changing one needs a new major version.
@@ -478,9 +479,9 @@ What remains for 1.0 is tracked in
   ([#42](https://github.com/Priyadharsan-85/shadow-upgrade/issues/42), 0.8.0)
 - [x] Check the dependencies of workspace packages in `review`
   ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43), 0.8.0)
-- [ ] A study: replaying hundreds of real Dependabot upgrades from popular projects
-  (the [study container](docs/study.md) and a first list of real upgrades are
-  ready; results to come)
+- [x] A study replaying real Dependabot upgrades from open-source projects
+  ([21 upgrades so far](docs/study.md#results-13-december-2026), 1.0.0)
+- [ ] Grow the study to hundreds of upgrades, including some that break
 
 ## Documentation
 
