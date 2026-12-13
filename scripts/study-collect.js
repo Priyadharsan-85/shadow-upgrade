@@ -15,12 +15,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 
-const USAGE = 'Usage: node scripts/study-collect.js <projects.json> --work <folder> --out <cases.json> [--timeout <minutes>]\n';
+const USAGE = 'Usage: node scripts/study-collect.js <projects.json> --work <folder> --out <cases.json> [--timeout <minutes>] [--resume]\n';
 
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { work: { type: 'string' }, out: { type: 'string' }, timeout: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { work: { type: 'string' }, out: { type: 'string' }, timeout: { type: 'string' }, resume: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
   if (values.help) {
     process.stdout.write(USAGE);
@@ -50,6 +50,8 @@ function main() {
     projectsDir: path.dirname(projectsFile),
     cli: path.join(root, 'dist', 'cli', 'index.js'),
     ...(minutes ? { timeoutMs: minutes * 60_000 } : {}),
+    resume: values.resume === true,
+    onResume: (project) => process.stderr.write(`study-collect:   reusing the recording made earlier at ${project.commit.slice(0, 7)}\n`),
     onProject: (project, index) => process.stderr.write(`study-collect: [${index + 1}/${projects.length}] ${project.name ?? project.repo}\n`),
   });
   fs.mkdirSync(path.dirname(casesFile), { recursive: true });
