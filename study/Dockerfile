@@ -17,6 +17,11 @@ COPY scripts ./scripts
 COPY study/run-in-container.sh ./study/run-in-container.sh
 RUN npm run build
 
+# pnpm and yarn for projects that use them, at the version their packageManager
+# field names, through corepack (part of Node 24), without asking to download.
+RUN corepack enable pnpm yarn
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+
 # The projects run as an unprivileged user, in a work folder inside the container.
 # Repositories mounted from the host belong to another user; git only reads them.
 RUN git config --system --add safe.directory '*' && mkdir /work && chown node:node /work
