@@ -96,7 +96,7 @@ commit **before** the Dependabot or Renovate pull request:
 | `package`, `to` | The upgraded package and the version it was upgraded to |
 | `toDir`, `fromDir` | Instead of npm versions: folders with the new or old version, relative to the projects file (for versions not published yet) |
 | `test` | The command that runs the tests; `&&` works |
-| `install` | The install command (default `npm ci --ignore-scripts`; `""` to skip) |
+| `install` | The install command, `""` to skip. By default it follows the lockfile: `npm ci`, `pnpm install --frozen-lockfile` or `yarn install` with a frozen lockfile, all without install scripts |
 | `setup` | A command run after install, for what a user adds once (see below) |
 
 Some projects need what a user adds once before recording. `setup` runs after
@@ -194,8 +194,10 @@ repos/<owner>/<repo>/pulls/<number> -q .base.sha`):
 
 - the upgraded package is a direct dependency in the root `package.json` (not in
   a sub-folder of a monorepo),
-- there is a root `package-lock.json`, so `npm ci` installs exactly what the
-  project ran,
+- there is a root lockfile (`package-lock.json`, `pnpm-lock.yaml` or
+  `yarn.lock`), so the install gets exactly what the project ran. The
+  container installs pnpm and yarn projects with their own tool, at the
+  version the `packageManager` field names,
 - `scripts.test` runs real tests, and does not wait in watch mode (use
   `npm test -- --run` for a bare `vitest`),
 - the tests run in a plain Node container: no database or other service
