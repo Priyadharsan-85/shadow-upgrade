@@ -14,5 +14,117 @@
     "package": "marked",
     "to": "18.4.0",
     "test": "npm test"
+  },
+  {
+    "name": "TripSplit: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/rajprashant3302/TripSplit.git",
+    "commit": "f7ea44626f3018b07bf055e3641fb5f3945cfc28",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "kid-cal: date-fns 4.1.0 → 4.4.0",
+    "repo": "https://github.com/eratchev/kid-cal.git",
+    "commit": "ed2fbf75c48cf971823f1da154c3da24e20beabc",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "nikalBudget: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/mahermubeen/nikalBudget.git",
+    "commit": "5ccb505483729613f3be6345e9530d5b02da946e",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "job-application-tracker: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/Deityhub/job-application-tracker.git",
+    "commit": "6f273bbcbcd6cfa1c0fa8d0e2089cb9747f7bb04",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "frisbee-tracker: luxon 3.7.1 → 3.7.2",
+    "repo": "https://github.com/michaelbrister/frisbee-tracker.git",
+    "commit": "a5c4f5aa68e3c27efd52fa05d339ea3e1b88719a",
+    "package": "luxon",
+    "to": "3.7.2",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "sikutisa.github.io: marked 18.3.0 → 18.4.0",
+    "repo": "https://github.com/sikutisa/sikutisa.github.io.git",
+    "commit": "7a6509b0c5df69ce998577adf3fcc9139a303a78",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "hanselwei.dev: marked 18.1.1 → 18.4.0",
+    "repo": "https://github.com/darkmastermindz/hanselwei.dev.git",
+    "commit": "ca7feb624bc608a45889c7601c3be95a630e0ed6",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "costajohnt.github.io: marked 18.1.2 → 18.4.0",
+    "repo": "https://github.com/costajohnt/costajohnt.github.io.git",
+    "commit": "71378361709e742dc4bc3bdf68ebb1744281de40",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "dojo: marked 18.2.1 → 18.4.0",
+    "repo": "https://github.com/adamkalamchi/dojo.git",
+    "commit": "78b54373a729a7c9c2039f8682bc32e8cea53ff4",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "markdown-html-converter: marked 18.2.0 → 18.4.0",
+    "repo": "https://github.com/DoctorLai/markdown-html-converter.git",
+    "commit": "0caa0b6b51c7c58d9f1bb7708362c1930b30591c",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "html-server: marked 18.2.1 → 18.3.0",
+    "repo": "https://github.com/lawwu/html-server.git",
+    "commit": "de822a7ef04b96258d18097f4fa51396aee950c2",
+    "package": "marked",
+    "to": "18.3.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "ex-11-05e-dependabot: semver 7.5.0 → 7.5.2",
+    "repo": "https://github.com/ghactionstestszw/ex-11-05e-dependabot.git",
+    "commit": "2ce31f795fea087b02b78abe550de9a4c84cd440",
+    "package": "semver",
+    "to": "7.5.2",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "eurovis-28: yaml 2.8.1 → 2.9.1",
+    "repo": "https://github.com/EuroVisConf/eurovis-28.git",
+    "commit": "09657375c210cf5106768ff17867f6a6184e13e9",
+    "package": "yaml",
+    "to": "2.9.1",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "uk.thechels.tools: js-yaml 5.5.0 → 5.5.1",
+    "repo": "https://github.com/thechelsuk/uk.thechels.tools.git",
+    "commit": "dd31617854f15ae70390b46edeb3391d209dd1e6",
+    "package": "js-yaml",
+    "to": "5.5.1",
+    "test": "CI=true npm test"
   }
 ]
