@@ -57,7 +57,9 @@ describe('markdown report', () => {
   it('shows the headline, totals and every important change', () => {
     assert.match(md, /### Shadow Upgrade: `easydate` 2\.0\.0 → 3\.0\.0/);
     assert.match(md, /This upgrade changes behaviour your app depends on/);
-    assert.match(md, /\| 8 \| 5 \| 3 \| 1 \| 1 \|/);
+    // 2 changed and 1 minor: minor differences are counted apart, not as changes.
+    assert.match(md, /\| Calls compared \| Same \| Changed \| Minor \| Unstable \| Not replayed \|/);
+    assert.match(md, /\| 8 \| 5 \| 2 \| 1 \| 1 \| 1 \|/);
     assert.match(md, /#### 1\. 🔴 `easydate\.parse\(\)` · breaking/);
     assert.match(md, /#### 2\. 🟡 `easydate\.format\(\)` · changed/);
     assert.match(md, /\*\*Calls affected:\*\* 1,204/);
@@ -94,6 +96,13 @@ describe('text report', () => {
     assert.match(text, /BREAKING {2}This upgrade changes behaviour/);
     assert.match(text, /✖ easydate\.parse\(\) {2}breaking {2}\(1 call\)/);
     assert.match(text, /at src\/invoice\.js:42 \(1000×\)/);
+  });
+
+  it('counts minor differences apart from changes, and only when there are any', () => {
+    assert.match(renderText(report), /compared 8 · same 5 · changed 2 · minor 1 · unstable 1 · not replayed 1/);
+    const noMinor: Report = { ...report, totals: { ...report.totals, minor: 0 } };
+    assert.match(renderText(noMinor), /compared 8 · same 5 · changed 2 · unstable 1 · not replayed 1/);
+    assert.match(renderMarkdown(noMinor), /\| Calls compared \| Same \| Changed \| Unstable \| Not replayed \|\n\| ---: \| ---: \| ---: \| ---: \| ---: \|\n\| 8 \| 5 \| 2 \| 1 \| 1 \|/);
   });
 
   it('adds color when asked', () => {
