@@ -71,4 +71,18 @@ describe('study', () => {
     ]);
     assert.match(markdown, /### Why calls were not compared\n\n- \*\*site\*\*\n {2}- not replayed \(2\): arguments contain functions or promises/);
   });
+
+  it('lists the projects that could not be recorded, grouped by step, most common first', () => {
+    const totals = { recorded: 1, compared: 1, same: 1, changed: 0, minor: 0, noise: 0, unstable: 0, skipped: 0, unreachable: 0 };
+    const rows: StudyRow[] = [{ name: 'shop', pkg: 'luxon', from: '1.0.0', to: '1.1.0', verdict: 'safe', totals, changes: [] }];
+    const markdown = studyMarkdown(rows, [
+      { name: 'app', step: 'install', message: 'npm ci failed' },
+      { name: 'site', step: 'record', message: 'no calls to marked were recorded (exit code 0): …' },
+      { name: 'blog', step: 'record', message: `no calls to dayjs were recorded: ${'x'.repeat(300)}` },
+    ]);
+    assert.match(markdown, /### Projects not recorded\n\n3 of 4 projects tried could not be recorded, so they are not in the table:\n\n- \*\*nothing recorded\*\* \(2\)\n {2}- site: no calls to marked/);
+    assert.match(markdown, /- \*\*install failed\*\* \(1\)\n {2}- app: npm ci failed/);
+    assert.match(markdown, /- blog: no calls to dayjs were recorded: x+…\n/, 'long messages are cut');
+    assert.doesNotMatch(studyMarkdown(rows), /Projects not recorded/, 'no section when every project was recorded');
+  });
 });
