@@ -113,8 +113,26 @@ export async function runStudy(cases: StudyCase[], options: StudyOptions): Promi
 
 const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
-/** A Markdown summary: one row per case, then totals across the study. */
-export function studyMarkdown(rows: StudyRow[]): string {
+/** A project the study tried but could not record (study-collect's problems). */
+export interface NotRecorded {
+  name: string;
+  step: string;
+  message: string;
+}
+
+const STEP_LABELS: Record<string, string> = {
+  clone: 'could not be cloned',
+  checkout: 'could not check out the commit',
+  install: 'install failed',
+  setup: 'setup failed',
+  record: 'nothing recorded',
+};
+
+/**
+ * A Markdown summary: one row per case, then totals across the study, why
+ * calls were not compared, and the projects that could not be recorded.
+ */
+export function studyMarkdown(rows: StudyRow[], notRecorded: NotRecorded[] = []): string {
   const lines = [
     '| Case | Upgrade | Verdict | Compared | Changed | Unstable | Not replayed | Changes found |',
     '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
@@ -145,6 +163,16 @@ export function studyMarkdown(rows: StudyRow[]): string {
       for (const reason of (row.reasons ?? []).slice(0, 5)) {
         lines.push(`  - ${reason.status === 'unstable' ? 'unstable' : 'not replayed'} (${reason.calls}): ${cell(reason.reason)}`);
       }
+    }
+  }
+  if (notRecorded.length > 0) {
+    const tried = rows.length + notRecorded.length;
+    lines.push('', '### Projects not recorded', '', `${notRecorded.length} of ${tried} projects tried could not be recorded, so they are not in the table:`, '');
+    const byStep = new Map<string, NotRecorded[]>();
+    for (const item of notRecorded) byStep.set(item.step, [...(byStep.get(item.step) ?? []), item]);
+    for (const [step, items] of [...byStep].sort((a, b) => b[1].length - a[1].length)) {
+      lines.push(`- **${STEP_LABELS[step] ?? step}** (${items.length})`);
+      for (const item of items) lines.push(`  - ${cell(item.name)}: ${cell(item.message.length > 160 ? `${item.message.slice(0, 157)}…` : item.message)}`);
     }
   }
   return `${lines.join('\n')}\n`;
