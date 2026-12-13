@@ -59,8 +59,15 @@ export interface CollectOptions {
   cli: string;
   /** Limit for each command (default: 15 minutes). */
   timeoutMs?: number;
+  /**
+   * Reuse a project already checked out at its commit with calls recorded for
+   * its package, as an interrupted run leaves it, instead of recording again.
+   */
+  resume?: boolean;
   exec?: Exec;
   onProject?: (project: StudyProject, index: number) => void;
+  /** Called for a project reused by `resume`. */
+  onResume?: (project: StudyProject, index: number) => void;
 }
 
 export interface CollectProblem {
@@ -140,6 +147,24 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
     const name = project.name ?? `${path.basename(project.repo).replace(/\.git$/, '')}: ${project.package}`;
     const dir = path.resolve(options.work, folder);
     const fail = (step: CollectProblem['step'], message: string) => problems.push({ name, step, message });
+    const recordingsDir = path.join(dir, '.shadow');
+    const hasCalls = () => listRecorded(recordingsDir).some((entry) => entry.pkg === project.package && entry.calls > 0);
+    const addCase = () => {
+      const relative = (target: string) => path.relative(casesDir, target).split(path.sep).join('/');
+      const local = (folder: string) => relative(path.resolve(options.projectsDir ?? process.cwd(), folder));
+      const target = project.toDir !== undefined ? { toDir: local(project.toDir) } : { to: project.to as string };
+      const baseline = project.fromDir !== undefined ? { fromDir: local(project.fromDir) } : {};
+      cases.push({ name, pkg: project.package, dir: relative(recordingsDir), ...baseline, ...target });
+    };
+
+    if (options.resume && fs.existsSync(path.join(dir, '.git')) && hasCalls()) {
+      const head = exec('git rev-parse HEAD', dir, timeoutMs);
+      if (head.status === 0 && head.output.trim().toLowerCase().startsWith(project.commit.toLowerCase())) {
+        options.onResume?.(project, index);
+        addCase();
+        continue;
+      }
+    }
 
     if (!fs.existsSync(path.join(dir, '.git'))) {
       const cloned = exec(`git clone --quiet ${quoteShellArg(project.repo)} ${quoteShellArg(folder)}`, options.work, timeoutMs);
@@ -171,18 +196,13 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
     }
     // A failing test suite still records the calls it made; only an empty recording is a problem.
     // The test command is one argument, so `npm run build && npm test` runs entirely under the recorder.
-    const recordingsDir = path.join(dir, '.shadow');
     const recorded = exec(`node ${quoteShellArg(options.cli)} record -p ${quoteShellArg(project.package)} --dir ${quoteShellArg(recordingsDir)} -- ${quoteShellArg(project.test)}`, dir, timeoutMs);
     // A package that was loaded but never called leaves a version folder with no calls: nothing to compare.
-    if (!listRecorded(recordingsDir).some((entry) => entry.pkg === project.package && entry.calls > 0)) {
+    if (!hasCalls()) {
       fail('record', `no calls to ${project.package} were recorded (exit code ${recorded.status ?? 'timeout'}): ${tail(recorded.output)}`);
       continue;
     }
-    const relative = (target: string) => path.relative(casesDir, target).split(path.sep).join('/');
-    const local = (folder: string) => relative(path.resolve(options.projectsDir ?? process.cwd(), folder));
-    const target = project.toDir !== undefined ? { toDir: local(project.toDir) } : { to: project.to as string };
-    const baseline = project.fromDir !== undefined ? { fromDir: local(project.fromDir) } : {};
-    cases.push({ name, pkg: project.package, dir: relative(recordingsDir), ...baseline, ...target });
+    addCase();
   }
   return { cases, problems };
 }
