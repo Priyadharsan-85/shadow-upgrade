@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Records the projects of the upgrade study and writes the cases file for
-// scripts/study.js.
+// scripts/study.js, and not-recorded.json next to it with the projects that
+// could not be recorded.
 //
 //   npm run build
 //   node scripts/study-collect.js study/projects.json --work .study-work --out study/cases.json
@@ -53,6 +54,9 @@ function main() {
   });
   fs.mkdirSync(path.dirname(casesFile), { recursive: true });
   fs.writeFileSync(casesFile, `${JSON.stringify(cases, null, 2)}\n`);
+  // For the results: which projects dropped out, and why.
+  const notRecordedFile = path.join(path.dirname(casesFile), 'not-recorded.json');
+  fs.writeFileSync(notRecordedFile, `${JSON.stringify(problems, null, 2)}\n`);
   for (const problem of problems) process.stderr.write(`study-collect: skipped ${problem.name} (${problem.step}): ${problem.message}\n`);
   process.stderr.write(`study-collect: ${cases.length} of ${projects.length} projects recorded; cases written to ${casesFile}\n`);
   return cases.length > 0 ? 0 : 1;
