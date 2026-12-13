@@ -49,7 +49,8 @@ export function renderText(report: Report, options: TextOptions = {}): string {
     `${paint('bold', 'shadow-upgrade')} · ${report.pkg} ${report.from.version} → ${report.to.version}`,
     `${paint(verdict.style, paint('bold', verdict.word))}  ${verdict.text}`,
     '',
-    paint('gray', `  compared ${t.compared} · same ${t.same + t.noise} · changed ${t.changed + t.minor} · unstable ${t.unstable} · not replayed ${t.skipped + t.unreachable}`),
+    // Minor (info) differences are not changes: count them apart, and only when there are any.
+    paint('gray', `  compared ${t.compared} · same ${t.same + t.noise} · changed ${t.changed}${t.minor > 0 ? ` · minor ${t.minor}` : ''} · unstable ${t.unstable} · not replayed ${t.skipped + t.unreachable}`),
     ...reasonLines(report).map((line) => paint('gray', line)),
     '',
   ];
