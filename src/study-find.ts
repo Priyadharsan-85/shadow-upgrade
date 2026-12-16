@@ -1,6 +1,7 @@
 /**
- * Finds candidate upgrades for the study: merged Dependabot pull requests
- * that bump a direct dependency in a project with a test script. It reads
+ * Finds candidate upgrades for the study: Dependabot pull requests that bump
+ * a direct dependency in a project with a test script. By default they are
+ * merged ones; `unmerged` and `major` look for upgrades more likely to break. It reads
  * GitHub through the `gh` CLI and prints entries for study/projects.json;
  * whether a candidate's tests really call the package is only known after the
  * study container records it.
@@ -25,6 +26,19 @@ export function parseBump(title: string): Bump | undefined {
   const bump: Bump = { pkg, from, to };
   if (dir && dir !== '/') bump.dir = dir;
   return bump;
+}
+
+/**
+ * Whether a bump crosses a major version: 1.x to 2.x, or below 1.0, 0.3.x to
+ * 0.4.x, where semver lets a minor release break.
+ */
+export function isMajor(bump: Bump): boolean {
+  const parts = (version: string) => /^v?(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
+  const from = parts(bump.from);
+  const to = parts(bump.to);
+  if (!from || !to) return false;
+  if (from[0] !== to[0]) return true;
+  return from[0] === 0 && from[1] !== to[1];
 }
 
 /** The parts of package.json this reads. */
@@ -87,6 +101,13 @@ export interface FindOptions {
   gh: Gh;
   /** Pull requests to look at per package (default 30). */
   limit?: number;
+  /**
+   * Pull requests closed without merging, often because the upgrade failed CI,
+   * instead of merged ones.
+   */
+  unmerged?: boolean;
+  /** Only bumps that cross a major version (see `isMajor`). */
+  major?: boolean;
   /** Repositories to leave out, as `owner/name`. */
   exclude?: Set<string>;
   onSkip?: (pr: PullRequest, reason: string) => void;
@@ -95,8 +116,9 @@ export interface FindOptions {
 /** Candidates for one package, newest first; at most one per repository. */
 export function findCandidates(pkg: string, options: FindOptions): StudyProject[] {
   const { gh } = options;
+  const state = options.unmerged ? ['is:unmerged', '--state', 'closed'] : ['--merged'];
   const found = JSON.parse(
-    gh(['search', 'prs', `Bump ${pkg} from`, '--author', 'app/dependabot', '--merged', '--limit', String(options.limit ?? 30), '--json', 'repository,title,number']),
+    gh(['search', 'prs', `Bump ${pkg} from`, ...state, '--author', 'app/dependabot', '--limit', String(options.limit ?? 30), '--json', 'repository,title,number']),
   ) as Array<{ repository: { nameWithOwner: string }; title: string; number: number }>;
   const projects: StudyProject[] = [];
   const seen = new Set(options.exclude);
@@ -105,6 +127,10 @@ export function findCandidates(pkg: string, options: FindOptions): StudyProject[
     const skip = (reason: string) => options.onSkip?.(pr, reason);
     const bump = parseBump(pr.title);
     if (!bump || bump.pkg !== pkg) continue;
+    if (options.major && !isMajor(bump)) {
+      skip('not a major upgrade');
+      continue;
+    }
     if (seen.has(pr.repo)) {
       skip('repository already listed');
       continue;

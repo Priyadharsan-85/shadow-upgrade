@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findCandidates, parseBump, rejectReason, setupFor, type Gh } from '../src/study-find';
+import { findCandidates, isMajor, parseBump, rejectReason, setupFor, type Gh } from '../src/study-find';
 
 describe('finding study candidates', () => {
   it('reads Dependabot titles', () => {
@@ -64,5 +64,41 @@ describe('finding study candidates', () => {
       'acme/fork#2: a fork',
       'acme/listed#9: repository already listed',
     ]);
+  });
+
+  it('tells major upgrades apart', () => {
+    const bump = (from: string, to: string) => ({ pkg: 'x', from, to });
+    assert.equal(isMajor(bump('3.14.2', '4.1.0')), true);
+    assert.equal(isMajor(bump('2.30.0', '4.4.0')), true);
+    assert.equal(isMajor(bump('3.6.0', '3.7.2')), false);
+    assert.equal(isMajor(bump('0.3.1', '0.4.0')), true, 'below 1.0 a minor release can break');
+    assert.equal(isMajor(bump('0.3.1', '0.3.2')), false);
+    assert.equal(isMajor(bump('v1.2.0', 'v2.0.0')), true);
+    assert.equal(isMajor(bump('latest', '2.0.0')), false, 'not a version');
+  });
+
+  it('searches unmerged pull requests and keeps only major upgrades when asked', () => {
+    const searches: string[][] = [];
+    const gh: Gh = (args) => {
+      if (args[0] === 'search') {
+        searches.push(args);
+        return JSON.stringify([
+          { repository: { nameWithOwner: 'acme/minor' }, title: 'Bump js-yaml from 4.1.0 to 4.1.1', number: 2 },
+          { repository: { nameWithOwner: 'acme/major' }, title: 'Bump js-yaml from 3.14.1 to 4.1.0', number: 3 },
+        ]);
+      }
+      if (args[1] === 'repos/acme/major/pulls/3') return JSON.stringify({ base: { sha: 'abc1234', repo: { fork: false } } });
+      if (args[1] === 'repos/acme/major/contents/package.json?ref=abc1234') return Buffer.from(JSON.stringify({ dependencies: { 'js-yaml': '^3.14.1' }, scripts: { test: 'node --test' } })).toString('base64');
+      throw new Error(`unexpected gh ${args.join(' ')}`);
+    };
+    const skipped: string[] = [];
+    const projects = findCandidates('js-yaml', { gh, unmerged: true, major: true, onSkip: (pr, reason) => skipped.push(`${pr.repo}#${pr.number}: ${reason}`) });
+
+    assert.deepEqual(projects.map((p) => p.name), ['major: js-yaml 3.14.1 → 4.1.0']);
+    assert.deepEqual(skipped, ['acme/minor#2: not a major upgrade']);
+    assert.ok(searches[0]?.includes('is:unmerged') && searches[0].includes('closed'), searches[0]?.join(' '));
+    assert.ok(!searches[0]?.includes('--merged'));
+    findCandidates('js-yaml', { gh: (args) => (args[0] === 'search' ? (searches.push(args), '[]') : '') });
+    assert.ok(searches[1]?.includes('--merged'), 'merged pull requests by default');
   });
 });
