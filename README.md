@@ -455,11 +455,12 @@ shadow-upgrade is **stable** (1.0). What that means in practice:
   [Recording real traffic](docs/production.md) and use `--sample`; see the
   measured costs on the [performance page](docs/performance.md).
 - **Measured on real upgrades:** the [upgrade study](docs/study.md#results)
-  replayed 24 real Dependabot and Renovate upgrades from open-source projects
-  (5,953 calls compared). None changed behaviour, and the tool reported no
-  false changes. None of them had a real break either, so how often it catches
-  one in the wild is still to be measured; the [examples](examples/quickcart)
-  show it catching breaking changes on purpose.
+  replayed 32 real Dependabot and Renovate upgrades from open-source projects
+  (46,208 calls compared). It caught the one real break among them (js-yaml 3
+  → 5, whose `safeLoad` was removed), flagged two marked upgrades for a review
+  that showed the difference was harmless, and found the other 29 safe. One
+  real break is not yet a catch rate; the [examples](examples/quickcart) show
+  more kinds of breaking changes.
 - **Stable to build on:** commands and command-line flags, the GitHub Action's
   inputs and outputs, the [recording format](docs/recording-format.md#stability)
   (v1) and the [JSON report](docs/json-report.md#stability) (`schemaVersion`
@@ -481,8 +482,8 @@ shadow-upgrade is **stable** (1.0). What that means in practice:
 - [x] Check the dependencies of workspace packages in `review`
   ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43), 0.8.0)
 - [x] A study replaying real Dependabot upgrades from open-source projects
-  ([24 upgrades so far](docs/study.md#results), 1.0.0)
-- [ ] Grow the study to hundreds of upgrades, including some that break
+  ([32 upgrades so far](docs/study.md#results), 1.0.0)
+- [ ] Grow the study to hundreds of upgrades, with more that break
 
 ## Documentation
 
