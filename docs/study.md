@@ -10,69 +10,98 @@ recordings sandboxed, as `shadow-upgrade check` does.
 
 ## Results
 
-The study container ran on 34 real upgrades found with
+The study container ran on 57 real projects found with
 [`study-find`](#choosing-projects) in December 2026: pull requests from
 Dependabot or Renovate that bump `marked`, `date-fns`, `dayjs`, `luxon`,
-`semver`, `yaml` or `js-yaml`. 24 could be recorded; those are listed in
+`semver`, `yaml`, `js-yaml` or `uuid`. A first search took any merged upgrade;
+a second took only upgrades across a major version (`--major`), which are
+likelier to break. 32 could be recorded; those are listed in
 [`study/projects.json`](../study/projects.json).
 
-**24 upgrades, 0 with behaviour changes. 5,953 calls compared, 0 changed.**
-Four of the upgrades cross a major version (date-fns 3 to 4); the others are
-fix or feature releases. None changed what these projects' calls return, and no
-change was reported, so there were no false positives to check.
+**32 upgrades, 46,208 calls compared: 1 breaking, 2 to review, 29 safe.**
 
-| Case | Compared | Changed | Minor | Unstable | Not replayed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| cooks: marked 18.1.3 → 18.3.0 | 3 | 0 | 0 | 0 | 0 |
-| staticreturn.github.io: marked 18.3.0 → 18.4.0 | 264 | 0 | 0 | 0 | 0 |
-| TripSplit: date-fns 3.6.0 → 4.4.0 | 46 | 0 | 0 | 0 | 0 |
-| kid-cal: date-fns 4.1.0 → 4.4.0 | 12 | 0 | 0 | 0 | 0 |
-| nikalBudget: date-fns 3.6.0 → 4.4.0 | 13 | 0 | 0 | 0 | 0 |
-| job-application-tracker: date-fns 3.6.0 → 4.4.0 | 25 | 0 | 0 | 0 | 0 |
-| frisbee-tracker: luxon 3.7.1 → 3.7.2 | 26 | 0 | 0 | 0 | 0 |
-| sikutisa.github.io: marked 18.3.0 → 18.4.0 | 10 | 0 | 0 | 0 | 0 |
-| hanselwei.dev: marked 18.1.1 → 18.4.0 | 108 | 0 | 6 | 5 | 0 |
-| costajohnt.github.io: marked 18.1.2 → 18.4.0 | 59 | 0 | 5 | 21 | 0 |
-| dojo: marked 18.2.1 → 18.4.0 | 23 | 0 | 21 | 0 | 0 |
-| markdown-html-converter: marked 18.2.0 → 18.4.0 | 12 | 0 | 0 | 0 | 0 |
-| html-server: marked 18.2.1 → 18.3.0 | 4013 | 0 | 2898 | 248 | 86 |
-| ex-11-05e-dependabot: semver 7.5.0 → 7.5.2 | 1 | 0 | 0 | 0 | 0 |
-| eurovis-28: yaml 2.8.1 → 2.9.1 | 36 | 0 | 0 | 0 | 0 |
-| uk.thechels.tools: js-yaml 5.5.0 → 5.5.1 | 44 | 0 | 0 | 0 | 0 |
-| vega: marked 18.2.1 → 18.4.0 | 20 | 0 | 0 | 0 | 10 |
-| hubot-ollama: marked 18.3.0 → 18.4.0 | 94 | 0 | 47 | 0 | 0 |
-| jumble-hive: dayjs 1.11.20 → 1.11.23 | 52 | 0 | 26 | 0 | 0 |
-| expression-language: dayjs 1.11.21 → 1.11.23 | 8 | 0 | 1 | 0 | 0 |
-| Promo_Supply_V2: date-fns 3.6.0 → 4.4.0 | 6 | 0 | 0 | 395 | 0 |
-| astro-blog-engine: marked 18.3.0 → 18.4.1 | 1 | 0 | 0 | 0 | 0 |
-| tulip: marked 18.4.0 → 18.4.1 | 117 | 0 | 17 | 0 | 0 |
-| homepage: luxon 3.6.1 → 3.7.2 | 960 | 0 | 1 | 0 | 0 |
+- **Breaking, and a real break:** hagaki, js-yaml 3.15.3 → 5.6.0. Its
+  front-matter code calls `yaml.safeLoad()` and `yaml.safeDump()`, which
+  js-yaml 4 removed; all 22 recorded calls now throw. The upgrade was merged.
+- **To review, and harmless:** artifacty and trayful, marked 16 → 18. Their
+  custom renderers are called with tokens whose `raw` and `text` no longer end
+  in blank lines (`"# One\n\n"` → `"# One"`). artifacty's renderer never reads
+  either field; trayful's `html` hook outputs `text`, so its HTML loses two
+  trailing newlines, which a browser does not show. The report names the field
+  that changed, so this takes a minute to check.
+- **Safe:** the other 29, among them 6 date-fns 3 → 4 upgrades and 3 uuid
+  upgrades to 14.
+
+Two false alarms were found and fixed in shadow-upgrade along the way. Random
+UUIDs were sometimes taken for card numbers and redacted on one version only,
+so litgen's and Macrohard-Done's uuid upgrades were reported as breaking
+(#173); both are safe with the fix, and the table shows the fixed numbers. And
+a callback called with different arguments was reported without saying which
+argument differed (#175).
+
+| Case | Verdict | Compared | Changed | Minor | Unstable | Not replayed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| cooks: marked 18.1.3 → 18.3.0 | safe | 3 | 0 | 0 | 0 | 0 |
+| staticreturn.github.io: marked 18.3.0 → 18.4.0 | safe | 264 | 0 | 0 | 0 | 0 |
+| TripSplit: date-fns 3.6.0 → 4.4.0 | safe | 46 | 0 | 0 | 0 | 0 |
+| kid-cal: date-fns 4.1.0 → 4.4.0 | safe | 12 | 0 | 0 | 0 | 0 |
+| nikalBudget: date-fns 3.6.0 → 4.4.0 | safe | 13 | 0 | 0 | 0 | 0 |
+| job-application-tracker: date-fns 3.6.0 → 4.4.0 | safe | 25 | 0 | 0 | 0 | 0 |
+| frisbee-tracker: luxon 3.7.1 → 3.7.2 | safe | 26 | 0 | 0 | 0 | 0 |
+| sikutisa.github.io: marked 18.3.0 → 18.4.0 | safe | 10 | 0 | 0 | 0 | 0 |
+| hanselwei.dev: marked 18.1.1 → 18.4.0 | safe | 108 | 0 | 6 | 5 | 0 |
+| costajohnt.github.io: marked 18.1.2 → 18.4.0 | safe | 59 | 0 | 5 | 21 | 0 |
+| dojo: marked 18.2.1 → 18.4.0 | safe | 23 | 0 | 21 | 0 | 0 |
+| markdown-html-converter: marked 18.2.0 → 18.4.0 | safe | 12 | 0 | 0 | 0 | 0 |
+| html-server: marked 18.2.1 → 18.3.0 | safe | 4013 | 0 | 2898 | 248 | 86 |
+| ex-11-05e-dependabot: semver 7.5.0 → 7.5.2 | safe | 1 | 0 | 0 | 0 | 0 |
+| eurovis-28: yaml 2.8.1 → 2.9.1 | safe | 36 | 0 | 0 | 0 | 0 |
+| uk.thechels.tools: js-yaml 5.5.0 → 5.5.1 | safe | 44 | 0 | 0 | 0 | 0 |
+| vega: marked 18.2.1 → 18.4.0 | safe | 20 | 0 | 0 | 0 | 10 |
+| hubot-ollama: marked 18.3.0 → 18.4.0 | safe | 94 | 0 | 47 | 0 | 0 |
+| jumble-hive: dayjs 1.11.20 → 1.11.23 | safe | 52 | 0 | 26 | 0 | 0 |
+| expression-language: dayjs 1.11.21 → 1.11.23 | safe | 8 | 0 | 1 | 0 | 0 |
+| Promo_Supply_V2: date-fns 3.6.0 → 4.4.0 | safe | 6 | 0 | 0 | 395 | 0 |
+| astro-blog-engine: marked 18.3.0 → 18.4.1 | safe | 1 | 0 | 0 | 0 | 0 |
+| tulip: marked 18.4.0 → 18.4.1 | safe | 117 | 0 | 17 | 0 | 0 |
+| homepage: luxon 3.6.1 → 3.7.2 | safe | 960 | 0 | 1 | 0 | 0 |
+| hagaki: js-yaml 3.15.3 → 5.6.0 | breaking | 22 | 22 | 0 | 0 | 0 |
+| nextjs_taskmanager: date-fns 3.6.0 → 4.4.0 | safe | 11 | 0 | 0 | 0 | 0 |
+| project-planner-web: date-fns 3.6.0 → 4.4.0 | safe | 124 | 0 | 0 | 5 | 0 |
+| trayful: marked 16.4.2 → 18.4.1 | review | 62 | 7 | 51 | 36 | 4 |
+| artifacty: marked 16.4.2 → 18.4.0 | review | 1569 | 5 | 1046 | 0 | 0 |
+| litgen: uuid 10.0.0 → 14.0.3 | safe | 17788 | 0 | 0 | 20 | 0 |
+| BV-BRC-UserManagement: uuid 11.1.1 → 14.0.0 | safe | 6 | 0 | 0 | 0 | 0 |
+| Macrohard-Done: uuid 11.1.1 → 14.0.3 | safe | 20673 | 0 | 0 | 3 | 0 |
 
 What the other columns mean here:
 
-- **Minor** (3,022 calls): differences reported as `info`, which do not make an
+- **Minor** (4,119 calls): differences reported as `info`, which do not make an
   upgrade unsafe. For `marked` they are the minified class names of objects
   such as `new Marked()` (for example `ne` became `se` between builds); for
   `dayjs` they are info-level differences in the object `dayjs()` returns, and
   for `luxon` one `DateTime.now()`.
-- **Unstable** (669 calls): the recorded result could not be reproduced even
-  on the old version, so the call was not compared. Most are in html-server
-  (248) and Promo_Supply_V2 (395), whose recorded results depend on setup the
-  replay cannot see.
-- **Not replayed** (96 calls): in html-server and vega the new version asked a
-  callback something that was not recorded, and in html-server some callbacks
-  were called more than 1,000 times.
+- **Unstable** (733 calls): the result was not the same on two runs of the old
+  version, or could not reproduce the recorded one, so the call was not
+  compared. Most are in html-server (248) and Promo_Supply_V2 (395), whose
+  recorded results depend on setup the replay cannot see.
+- **Not replayed** (100 calls): in html-server, vega and trayful the new
+  version asked a callback something that was not recorded, and in html-server
+  and trayful some callbacks were called more than 1,000 times.
 
-10 of the 34 projects could not be recorded. 6 failed to install in the
-container: peer-dependency conflicts (2), network errors (2), a pnpm lockfile
-that does not match the project's own `overrides`, and a project that needs
-pnpm 11 without naming it in `packageManager`. In 4 the tests never loaded
-the package from the project's own code, so there was nothing to record.
+25 of the 57 projects could not be recorded. 8 failed to install in the
+container: peer-dependency conflicts (2), network errors (2), no lockfile (2),
+a pnpm lockfile that does not match the project's own `overrides`, and a
+project that needs pnpm 11 without naming it in `packageManager`. One commit
+no longer exists. In 16 the tests never called the package from the project's
+own code, so there was nothing to record.
 
-What this shows: on real projects the tool records and replays thousands of
-calls without false alarms. What it does not show yet: how often it catches a
-real break, since none of these upgrades had one. The
-[examples](../examples/quickcart) show it catching breaking changes on
+What this shows: on real projects the tool records and replays tens of
+thousands of calls, caught the one real break among these upgrades, and, with
+the two fixes, raised no false alarm about a return value; the two upgrades
+left to review are real differences that turned out not to matter. It is still
+a small sample: one real break is not a catch rate. The
+[examples](../examples/quickcart) show more kinds of breaking changes on
 purpose-built upgrades.
 
 ## The quick way: the study container
