@@ -8,6 +8,12 @@
   (49 of 17,708 `uuid.v4()` calls in one project of the upgrade study). A card
   number now has to stand on its own and be grouped as cards are written.
   (#173)
+- When the new version calls a **callback with other arguments**, the report
+  names the argument that differs from the closest recorded one, for example
+  `` `args[0].raw` changed: "# One\n\n" → "# One" ``, instead of showing the
+  whole argument. Found by the upgrade study, where marked 18 changed only a
+  token's `raw` field, which the project's renderer never read. Two long
+  strings that start the same are previewed from where they differ. (#175)
 - `study-find --major` keeps only bumps that cross a major version, and
   `--unmerged` searches Dependabot pull requests closed without merging: upgrades
   more likely to break, which the study has not had yet. (#171)
