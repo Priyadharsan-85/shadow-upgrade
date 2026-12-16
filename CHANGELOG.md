@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The upgrade study records **Jest projects whose config is a `jest.config`
+  file**: a setup step adds `shadow-upgrade/jest` to it through a wrapper, and
+  `study-find` uses it. 5 of the 16 study projects that recorded nothing were
+  such projects. (#181)
+
 ## 1.0.2 (2026-12-16)
 
 - Random **UUIDs are no longer taken for card numbers** and redacted. About
