@@ -39,6 +39,20 @@ describe('redaction', () => {
     }
   });
 
+  it('finds card numbers as they are written', () => {
+    for (const sample of ['4111111111111111', '4111-1111-1111-1111', 'Amex 3782 822463 10005', 'pay with 5555555555554444.']) {
+      assert.equal(looksLikeSecret(sample), true, sample);
+    }
+  });
+
+  it('does not take the digits in a UUID or hex ID for a card number', () => {
+    // Each has 13 or more digits around its dashes that pass the Luhn checksum.
+    // About 1 random UUID in 450 did, and was redacted on one version only (#173).
+    for (const sample of ['19422271-e706-461a-9b49-61573359238b', 'bf415527-7189-4038-a429-10e083831c1f', 'd3719ddf-4bd6-4ee1-ac20-584574000583', 'x4111111111111111']) {
+      assert.equal(looksLikeSecret(sample), false, sample);
+    }
+  });
+
   it('validates card numbers with the Luhn checksum', () => {
     assert.equal(passesLuhn('4111111111111111'), true);
     assert.equal(passesLuhn('4111111111111112'), false);
