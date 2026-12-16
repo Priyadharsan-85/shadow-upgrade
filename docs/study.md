@@ -183,6 +183,15 @@ with the commit before the upgrade and a Jest `setup` where one is needed. Run
 the candidates through the study container: only a candidate whose tests record
 calls belongs in `study/projects.json`.
 
+To find upgrades that are more likely to break, add `--major` (only bumps
+that cross a major version, or a minor one below 1.0) and `--unmerged` (pull
+requests closed without merging, often because the upgrade failed CI; many are
+just replaced by a newer bump):
+
+```bash
+node scripts/study-find.js js-yaml marked uuid --major --exclude study/projects.json --out breaking.json
+```
+
 GitHub's search allows few requests a minute. The script pauses between calls,
 waits when GitHub says the rate limit was exceeded, and goes on with the other
 packages if one still fails.
