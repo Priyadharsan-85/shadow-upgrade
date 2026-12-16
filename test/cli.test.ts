@@ -417,7 +417,7 @@ describe('CLI on a library that now calls a callback differently', () => {
     assert.equal(result.status, 0, result.stderr);
     const report = fs.readFileSync(path.join(app, 'report.md'), 'utf8');
     assert.match(report, /`easydate\.eachDay\(\)` · changed/);
-    assert.match(report, /The new version calls the callback with \("12\/24\/2026"\), which the old version never did\./);
+    assert.match(report, /The new version calls the callback with other arguments than the old version did\. `args\[0\]` changed: "24\/12\/2026" → "12\/24\/2026"\./);
     assert.match(report, /3\.0\.0: calls the callback with \("12\/24\/2026"\)/);
     assert.match(report, /\| 1 \| 0 \| 1 \| 0 \| 0 \|/, 'changed, not "not replayed"');
   });
