@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 (2026-12-16)
 
 - Random **UUIDs are no longer taken for card numbers** and redacted. About
   1 in 450 had 13 or more digits around its dashes that pass the Luhn checksum;
@@ -19,7 +19,7 @@
   breaking. Two false alarms it found are fixed (#173, #175). (#177)
 - `study-find --major` keeps only bumps that cross a major version, and
   `--unmerged` searches Dependabot pull requests closed without merging: upgrades
-  more likely to break, which the study has not had yet. (#171)
+  more likely to break. (#171)
 
 ## 1.0.1 (2026-12-16)
 
