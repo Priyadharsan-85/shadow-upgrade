@@ -452,9 +452,9 @@ shadow-upgrade is **stable** (1.0). What that means in practice:
 - **Use with care:** recording production traffic. Read
   [Recording real traffic](docs/production.md) and use `--sample`; see the
   measured costs on the [performance page](docs/performance.md).
-- **Measured on real upgrades:** the [upgrade study](docs/study.md#results-13-december-2026)
-  replayed 21 real Dependabot and Renovate upgrades from open-source projects
-  (4,875 calls compared). None changed behaviour, and the tool reported no
+- **Measured on real upgrades:** the [upgrade study](docs/study.md#results)
+  replayed 24 real Dependabot and Renovate upgrades from open-source projects
+  (5,953 calls compared). None changed behaviour, and the tool reported no
   false changes. None of them had a real break either, so how often it catches
   one in the wild is still to be measured; the [examples](examples/quickcart)
   show it catching breaking changes on purpose.
@@ -479,7 +479,7 @@ shadow-upgrade is **stable** (1.0). What that means in practice:
 - [x] Check the dependencies of workspace packages in `review`
   ([#43](https://github.com/Priyadharsan-85/shadow-upgrade/issues/43), 0.8.0)
 - [x] A study replaying real Dependabot upgrades from open-source projects
-  ([21 upgrades so far](docs/study.md#results-13-december-2026), 1.0.0)
+  ([24 upgrades so far](docs/study.md#results), 1.0.0)
 - [ ] Grow the study to hundreds of upgrades, including some that break
 
 ## Documentation
