@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The upgrade study installs **pnpm and yarn projects** with their own
+  lockfile (`pnpm install --frozen-lockfile`, `yarn install` with a frozen
+  lockfile), and the study container has both through corepack. Before, `npm ci`
+  refused every project without a package-lock.json. An install failure now
+  keeps npm's first error lines, which say why. (#165)
+- The study results cover 24 real upgrades: 5,953 calls compared, none changed.
+  (#167)
+
 ## 1.0.0 (2026-12-13)
 
 shadow-upgrade is stable. From this release on, commands, command-line flags
