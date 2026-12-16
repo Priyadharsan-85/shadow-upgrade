@@ -210,6 +210,7 @@ describe('labels and descriptions', () => {
   it('names the argument that differs from what the callback was recorded with', () => {
     const record: CallRecord = { ...base, id: 3, target: { kind: 'export', module: 'p', path: ['parse'] } };
     const token = (raw: string) => ({ $t: 'object', v: { type: 'heading', raw, text: 'One' } }) as Encoded;
+    const html = (text: string) => ({ $t: 'object', v: { type: 'html', raw: text, text } }) as Encoded;
     const asked: Outcome = { kind: 'skipped', reason: 'asked', asked: { callback: 0, args: [token('# One')], closest: [token('# One\n\n')] } };
     const at = (outcome: Outcome) => new Map([[recordKey(record), outcome]]);
     const answered: Outcome = { kind: 'return', value: 1 };
@@ -218,6 +219,12 @@ describe('labels and descriptions', () => {
     assert.equal(
       describeDiff(changed.diffs[0] as DiffEntry),
       'The new version calls the callback with other arguments than the old version did. `args[0].raw` changed: "# One\\n\\n" → "# One".',
+    );
+    const both: Outcome = { kind: 'skipped', reason: 'asked', asked: { callback: 0, args: [html('<!-- x -->')], closest: [html('<!-- x -->\n\n')] } };
+    const twice = classify(record, { baselineA: at(answered), baselineB: at(answered), candidate: at(both) }, 'p.parse()', { now: 0 });
+    assert.equal(
+      describeDiff(twice.diffs[0] as DiffEntry),
+      'The new version calls the callback with other arguments than the old version did. `args[0].raw` changed: "<!-- x -->\\n\\n" → "<!-- x -->" (1 more difference in the arguments).',
     );
   });
 
