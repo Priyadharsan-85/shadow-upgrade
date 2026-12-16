@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Random **UUIDs are no longer taken for card numbers** and redacted. About
+  1 in 450 had 13 or more digits around its dashes that pass the Luhn checksum;
+  redacted on one version only, the call was reported as a breaking change
+  (49 of 17,708 `uuid.v4()` calls in one project of the upgrade study). A card
+  number now has to stand on its own and be grouped as cards are written.
+  (#173)
 - `study-find --major` keeps only bumps that cross a major version, and
   `--unmerged` searches Dependabot pull requests closed without merging: upgrades
   more likely to break, which the study has not had yet. (#171)
