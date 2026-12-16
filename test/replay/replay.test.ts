@@ -199,7 +199,7 @@ describe('replay', () => {
     assert.deepEqual(onV2.outcomes.get(recordKey(formatWith)), { kind: 'return', value: 'Invoice date: 05/12/2026' }, 'the same version gets the same answer');
     const v3 = onV3.outcomes.get(recordKey(formatWith));
     assert.equal(v3?.kind, 'skipped');
-    assert.deepEqual(v3?.kind === 'skipped' && v3.asked, { callback: 0, args: ['12/05/2026'] }, 'v3 asks the registered formatter about the new format');
+    assert.deepEqual(v3?.kind === 'skipped' && v3.asked, { callback: 0, args: ['12/05/2026'], closest: ['05/12/2026'] }, 'v3 asks the registered formatter about the new format, next to what v2 asked');
   });
 
   it('answers async callbacks with promises that settle as recorded', async () => {
@@ -219,7 +219,7 @@ describe('replay', () => {
     assert.deepEqual(onV2.outcomes.get(recordKey(filter)), { kind: 'return', value: { $t: 'array', v: ['01/12/2026', '03/12/2026'] } });
     const asked = onV3.outcomes.get(recordKey(filter));
     assert.equal(asked?.kind, 'skipped');
-    assert.deepEqual(asked?.kind === 'skipped' && asked.asked, { callback: 0, args: ['12/01/2026'] }, 'v3 asks about days in the new format');
+    assert.deepEqual(asked?.kind === 'skipped' && asked.asked, { callback: 0, args: ['12/01/2026'], closest: ['01/12/2026'] }, 'v3 asks about days in the new format');
   });
 
   it('skips a call when the library asks a callback something new, and rethrows recorded errors', async () => {
@@ -242,7 +242,8 @@ describe('replay', () => {
     assert.deepEqual(run.outcomes.get(recordKey(forgetful)), {
       kind: 'skipped',
       reason: 'the version under test asked a callback something that was not recorded',
-      asked: { callback: 0, args: removed },
+      // The closest recorded question: about the other item.
+      asked: { callback: 0, args: removed, closest: [{ $t: 'object', v: { at: 2 } }] },
     });
     const rethrown = run.outcomes.get(recordKey(thrown));
     assert.equal(rethrown?.kind, 'throw');
