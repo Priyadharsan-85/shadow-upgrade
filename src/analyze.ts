@@ -214,10 +214,12 @@ export function describeDiff(entry: DiffEntry, subject = 'The return value'): st
       const args = entry.after !== null && typeof entry.after === 'object' && entry.after.$t === 'array' ? entry.after.v : [];
       // Name the first argument that differs from the closest recorded call, so a reader can
       // tell whether the callback uses it (`raw` in a token whose `text` is the same).
-      const first = entry.before && entry.after ? diffValues(entry.before, entry.after)[0] : undefined;
+      const differences = entry.before && entry.after ? diffValues(entry.before, entry.after) : [];
+      const first = differences[0];
       if (first) {
         const detail = describeDiff({ ...first, path: first.path.replace(/^\$/, 'args') }, 'The arguments');
-        return `The new version calls the callback with other arguments than the old version did. ${detail}`;
+        const more = differences.length > 1 ? ` (${differences.length - 1} more difference${differences.length === 2 ? '' : 's'} in the arguments)` : '';
+        return `The new version calls the callback with other arguments than the old version did. ${detail.replace(/\.$/, '')}${more}.`;
       }
       return `The new version calls the callback with (${previewArgs(args, 60)}), which the old version never did.`;
     }
