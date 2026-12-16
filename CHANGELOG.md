@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `study-find --major` keeps only bumps that cross a major version, and
+  `--unmerged` searches Dependabot pull requests closed without merging: upgrades
+  more likely to break, which the study has not had yet. (#171)
+
 ## 1.0.1 (2026-12-16)
 
 - The upgrade study installs **pnpm and yarn projects** with their own
