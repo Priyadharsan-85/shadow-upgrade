@@ -6,6 +6,24 @@ export function preview(value: Encoded | undefined, maxLength = 80): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
+/**
+ * Previews of two values that differ. When the difference is past what a
+ * preview shows (two long strings that start the same), both start a little
+ * before it, so the change is visible.
+ */
+export function previewChange(before: Encoded | undefined, after: Encoded | undefined, maxLength = 80): [string, string] {
+  const texts = [render(before, 0), render(after, 0)] as const;
+  let at = 0;
+  while (at < texts[0].length && at < texts[1].length && texts[0][at] === texts[1][at]) at++;
+  const context = 10;
+  const cut = (text: string): string => {
+    const start = at + context >= maxLength - 1 ? at - context : 0;
+    const shown = start > 0 ? `…${text.slice(start)}` : text;
+    return shown.length > maxLength ? `${shown.slice(0, maxLength - 1)}…` : shown;
+  };
+  return [cut(texts[0]), cut(texts[1])];
+}
+
 function render(value: Encoded | undefined, depth: number): string {
   if (value === undefined) return '(missing)';
   if (value === null) return 'null';
