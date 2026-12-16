@@ -167,5 +167,29 @@
     "package": "date-fns",
     "to": "4.4.0",
     "test": "CI=true npm test"
+  },
+  {
+    "name": "astro-blog-engine: marked 18.3.0 → 18.4.1",
+    "repo": "https://github.com/flcdrg/astro-blog-engine.git",
+    "commit": "7260f686c7f970b5f345e84ce193f627ef14b0d5",
+    "package": "marked",
+    "to": "18.4.1",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "tulip: marked 18.4.0 → 18.4.1",
+    "repo": "https://github.com/VirtusLab/tulip.git",
+    "commit": "c1da003fa5bb11fe5786dde63cfa4b36d13e77c7",
+    "package": "marked",
+    "to": "18.4.1",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "homepage: luxon 3.6.1 → 3.7.2",
+    "repo": "https://github.com/gethomepage/homepage.git",
+    "commit": "f9b60e3cb97a1278f9736b22b6c0b40b57e62029",
+    "package": "luxon",
+    "to": "3.7.2",
+    "test": "CI=true npm test"
   }
 ]
