@@ -59,17 +59,25 @@ export function rejectReason(bump: Bump, manifest: Manifest | undefined): string
   return undefined;
 }
 
+/** The study setup step that adds shadow-upgrade/jest to a jest.config file. */
+export const JEST_CONFIG_SETUP = 'node node_modules/shadow-upgrade/scripts/study-jest-setup.js';
+
+const JEST_CONFIG = /^jest\.config\.(js|cjs|mjs|ts|json)$/;
+
 /**
  * The setup a user would add so Jest tests are recorded: the setup file in
- * package.json's Jest config, or in Create React App's src/setupTests.
+ * package.json's Jest config, in a jest.config file (`rootFiles`: the names at
+ * the project's root), or in Create React App's src/setupTests.
  */
-export function setupFor(manifest: Manifest): string | undefined {
+export function setupFor(manifest: Manifest, rootFiles: readonly string[] = []): string | undefined {
   const test = manifest.scripts?.test ?? '';
   if (/(^|[\s/])react-scripts\s+test(\s|$)/.test(test)) {
     // Whichever setupTests file the project has (.js, .ts, …); a new .js one otherwise.
     return "file=$(ls src/setupTests.* 2>/dev/null | head -n 1); printf \"\\nrequire('shadow-upgrade/jest');\\n\" >> \"${file:-src/setupTests.js}\"";
   }
-  if (manifest.jest !== undefined && /(^|[\s/])jest(\s|$)/.test(test)) return "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'";
+  if (!/(^|[\s/])jest(\s|$)/.test(test)) return undefined;
+  if (manifest.jest !== undefined) return "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'";
+  if (rootFiles.some((file) => JEST_CONFIG.test(file))) return JEST_CONFIG_SETUP;
   return undefined;
 }
 
@@ -80,8 +88,8 @@ export interface PullRequest {
 }
 
 /** A projects.json entry for an accepted pull request. */
-export function toProject(pr: PullRequest, bump: Bump, commit: string, manifest: Manifest): StudyProject {
-  const setup = setupFor(manifest);
+export function toProject(pr: PullRequest, bump: Bump, commit: string, manifest: Manifest, rootFiles: readonly string[] = []): StudyProject {
+  const setup = setupFor(manifest, rootFiles);
   return {
     name: `${pr.repo.split('/')[1] ?? pr.repo}: ${bump.pkg} ${bump.from} → ${bump.to}`,
     repo: `https://github.com/${pr.repo}.git`,
@@ -155,9 +163,19 @@ export function findCandidates(pkg: string, options: FindOptions): StudyProject[
       continue;
     }
     seen.add(pr.repo);
-    projects.push(toProject(pr, bump, commit, manifest));
+    // A Jest config file only matters without one in package.json: look at the root then.
+    const rootFiles = /(^|[\s/])jest(\s|$)/.test(manifest.scripts?.test ?? '') && manifest.jest === undefined ? listRoot(gh, pr.repo, commit) : [];
+    projects.push(toProject(pr, bump, commit, manifest, rootFiles));
   }
   return projects;
+}
+
+function listRoot(gh: Gh, repo: string, commit: string): string[] {
+  try {
+    return gh(['api', `repos/${repo}/git/trees/${commit}`, '--jq', '.tree[].path']).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 function readManifest(gh: Gh, repo: string, commit: string): Manifest | undefined {
