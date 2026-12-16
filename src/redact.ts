@@ -39,7 +39,21 @@ const SECRET_PATTERNS: RegExp[] = [
   /:\/\/[^/\s:@]+:[^/\s@]+@/, // Credentials inside a URL
 ];
 
-const CARD_CANDIDATE = /(?:\d[ -]?){13,19}/g;
+/**
+ * 13 to 19 digits, maybe with spaces or dashes, that are not part of a longer
+ * word: in `19422271-e706-461a-9b49-61573359238b` the digits around the dashes
+ * belong to a hex ID, not a card.
+ */
+const CARD_CANDIDATE = /(?<![A-Za-z0-9])\d(?:[ -]?\d){12,18}(?![A-Za-z0-9])/g;
+
+/** Whether digits are grouped as cards are written: 4111111111111111, 4111 1111 1111 1111, 3782 822463 10005. */
+function cardGrouping(text: string): boolean {
+  const lengths = text.split(/[ -]/).map((group) => group.length);
+  if (lengths.length === 1) return true;
+  const last = lengths[lengths.length - 1] as number;
+  if (lengths.slice(0, -1).every((length) => length === 4) && last >= 1 && last <= 4) return true;
+  return lengths.length === 3 && lengths[0] === 4 && lengths[1] === 6 && (last === 4 || last === 5);
+}
 
 /** Splits `apiKey`, `api_key`, `API-KEY` into `["api", "key"]`. */
 export function splitWords(key: string): string[] {
@@ -82,6 +96,7 @@ export function passesLuhn(digits: string): boolean {
 
 function containsCardNumber(text: string): boolean {
   for (const match of text.matchAll(CARD_CANDIDATE)) {
+    if (!cardGrouping(match[0])) continue;
     const digits = match[0].replace(/[ -]/g, '');
     if (digits.length >= 13 && digits.length <= 19 && passesLuhn(digits)) return true;
   }
