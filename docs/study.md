@@ -8,15 +8,15 @@ This page describes how to run it. Recording runs each project's install and
 tests, so it happens in a disposable container; comparing replays the
 recordings sandboxed, as `shadow-upgrade check` does.
 
-## Results (13 December 2026)
+## Results
 
 The study container ran on 34 real upgrades found with
-[`study-find`](#choosing-projects): pull requests from Dependabot or Renovate
-that bump `marked`, `date-fns`, `dayjs`, `luxon`, `semver`, `yaml` or
-`js-yaml`. 21 could be recorded; those are listed in
+[`study-find`](#choosing-projects) in December 2026: pull requests from
+Dependabot or Renovate that bump `marked`, `date-fns`, `dayjs`, `luxon`,
+`semver`, `yaml` or `js-yaml`. 24 could be recorded; those are listed in
 [`study/projects.json`](../study/projects.json).
 
-**21 upgrades, 0 with behaviour changes. 4,875 calls compared, 0 changed.**
+**24 upgrades, 0 with behaviour changes. 5,953 calls compared, 0 changed.**
 Four of the upgrades cross a major version (date-fns 3 to 4); the others are
 fix or feature releases. None changed what these projects' calls return, and no
 change was reported, so there were no false positives to check.
@@ -44,13 +44,17 @@ change was reported, so there were no false positives to check.
 | jumble-hive: dayjs 1.11.20 → 1.11.23 | 52 | 0 | 26 | 0 | 0 |
 | expression-language: dayjs 1.11.21 → 1.11.23 | 8 | 0 | 1 | 0 | 0 |
 | Promo_Supply_V2: date-fns 3.6.0 → 4.4.0 | 6 | 0 | 0 | 395 | 0 |
+| astro-blog-engine: marked 18.3.0 → 18.4.1 | 1 | 0 | 0 | 0 | 0 |
+| tulip: marked 18.4.0 → 18.4.1 | 117 | 0 | 17 | 0 | 0 |
+| homepage: luxon 3.6.1 → 3.7.2 | 960 | 0 | 1 | 0 | 0 |
 
 What the other columns mean here:
 
-- **Minor** (3,004 calls): differences reported as `info`, which do not make an
+- **Minor** (3,022 calls): differences reported as `info`, which do not make an
   upgrade unsafe. For `marked` they are the minified class names of objects
   such as `new Marked()` (for example `ne` became `se` between builds); for
-  `dayjs` they are info-level differences in the object `dayjs()` returns.
+  `dayjs` they are info-level differences in the object `dayjs()` returns, and
+  for `luxon` one `DateTime.now()`.
 - **Unstable** (669 calls): the recorded result could not be reproduced even
   on the old version, so the call was not compared. Most are in html-server
   (248) and Promo_Supply_V2 (395), whose recorded results depend on setup the
@@ -59,10 +63,11 @@ What the other columns mean here:
   callback something that was not recorded, and in html-server some callbacks
   were called more than 1,000 times.
 
-13 of the 34 projects could not be recorded: 10 failed to install in the
-container (`npm ci` errors, peer-dependency conflicts, one network error), and
-in 3 the tests never loaded the package from the project's own code, so there
-was nothing to record.
+10 of the 34 projects could not be recorded. 6 failed to install in the
+container: peer-dependency conflicts (2), network errors (2), a pnpm lockfile
+that does not match the project's own `overrides`, and a project that needs
+pnpm 11 without naming it in `packageManager`. In 4 the tests never loaded
+the package from the project's own code, so there was nothing to record.
 
 What this shows: on real projects the tool records and replays thousands of
 calls without false alarms. What it does not show yet: how often it catches a
