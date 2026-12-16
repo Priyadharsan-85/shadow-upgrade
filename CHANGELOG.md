@@ -14,6 +14,9 @@
   whole argument. Found by the upgrade study, where marked 18 changed only a
   token's `raw` field, which the project's renderer never read. Two long
   strings that start the same are previewed from where they differ. (#175)
+- The study results cover 32 real upgrades (46,208 calls compared), with the
+  first real break: js-yaml 3 → 5 in a project that calls `safeLoad`, caught as
+  breaking. Two false alarms it found are fixed (#173, #175). (#177)
 - `study-find --major` keeps only bumps that cross a major version, and
   `--unmerged` searches Dependabot pull requests closed without merging: upgrades
   more likely to break, which the study has not had yet. (#171)
