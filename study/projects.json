@@ -191,5 +191,70 @@
     "package": "luxon",
     "to": "3.7.2",
     "test": "CI=true npm test"
+  },
+  {
+    "name": "hagaki: js-yaml 3.15.3 → 5.6.0",
+    "repo": "https://github.com/morinoparty/hagaki.git",
+    "commit": "f31abca404177f4cd7b95bcac97a951a4e783558",
+    "package": "js-yaml",
+    "to": "5.6.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "nextjs_taskmanager: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/Speedle-phd/nextjs_taskmanager.git",
+    "commit": "79f15343d4ee034b00675b33cd2588a89fa87ccb",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "project-planner-web: date-fns 3.6.0 → 4.4.0",
+    "repo": "https://github.com/farnienel1/project-planner-web.git",
+    "commit": "7deb217862323562a05a1912f4ea4e58c1ff117c",
+    "package": "date-fns",
+    "to": "4.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "trayful: marked 16.4.2 → 18.4.1",
+    "repo": "https://github.com/cverdoes/trayful.git",
+    "commit": "95d176d6ef9dec3562f66fff753ef8ff23b00d16",
+    "package": "marked",
+    "to": "18.4.1",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "artifacty: marked 16.4.2 → 18.4.0",
+    "repo": "https://github.com/raeseoklee/artifacty.git",
+    "commit": "4ec4e848826a7cc8d2c0fed53a6dfaa3c90e3452",
+    "package": "marked",
+    "to": "18.4.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "litgen: uuid 10.0.0 → 14.0.3",
+    "repo": "https://github.com/kdb/litgen.git",
+    "commit": "999e97d5473ae3a683da4433ce16b1e092b6d104",
+    "package": "uuid",
+    "to": "14.0.3",
+    "setup": "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "BV-BRC-UserManagement: uuid 11.1.1 → 14.0.0",
+    "repo": "https://github.com/BV-BRC/BV-BRC-UserManagement.git",
+    "commit": "de4c6821c77f1daa75e7aa0d6f82399f343cf0c1",
+    "package": "uuid",
+    "to": "14.0.0",
+    "test": "CI=true npm test"
+  },
+  {
+    "name": "Macrohard-Done: uuid 11.1.1 → 14.0.3",
+    "repo": "https://github.com/Chelyocarpus/Macrohard-Done.git",
+    "commit": "0746bb35e4d5d10d37dd8b3785fc5eced6cf3a34",
+    "package": "uuid",
+    "to": "14.0.3",
+    "test": "CI=true npm test"
   }
 ]
