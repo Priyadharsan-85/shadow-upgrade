@@ -5,7 +5,7 @@ import type { DiffEntry } from '../src/diff/diff';
 import { recordKey, sandboxSupported } from '../src/replay/runner';
 import { RecordingStore } from '../src/recorder/store';
 import { Recorder } from '../src/recorder/wrap';
-import type { CallRecord, Outcome } from '../src/types';
+import type { CallRecord, Encoded, Outcome } from '../src/types';
 import { fixture, REPLAY_OPTIONS, removeDir, tempDir } from './helpers';
 
 const DEC_5 = Date.UTC(2026, 11, 5);
@@ -205,6 +205,20 @@ describe('labels and descriptions', () => {
     assert.deepEqual(changed.diffs, [{ path: '$callback[0]', kind: 'callback', severity: 'changed', after: { $t: 'array', v: ['12/24/2026'] } }]);
     assert.equal(describeDiff(changed.diffs[0] as DiffEntry), 'The new version calls the callback with ("12/24/2026"), which the old version never did.');
     assert.equal(run(asked, asked).status, 'skipped', 'the old version could not be answered either: nothing is known');
+  });
+
+  it('names the argument that differs from what the callback was recorded with', () => {
+    const record: CallRecord = { ...base, id: 3, target: { kind: 'export', module: 'p', path: ['parse'] } };
+    const token = (raw: string) => ({ $t: 'object', v: { type: 'heading', raw, text: 'One' } }) as Encoded;
+    const asked: Outcome = { kind: 'skipped', reason: 'asked', asked: { callback: 0, args: [token('# One')], closest: [token('# One\n\n')] } };
+    const at = (outcome: Outcome) => new Map([[recordKey(record), outcome]]);
+    const answered: Outcome = { kind: 'return', value: 1 };
+    const changed = classify(record, { baselineA: at(answered), baselineB: at(answered), candidate: at(asked) }, 'p.parse()', { now: 0 });
+    assert.equal(changed.status, 'changed');
+    assert.equal(
+      describeDiff(changed.diffs[0] as DiffEntry),
+      'The new version calls the callback with other arguments than the old version did. `args[0].raw` changed: "# One\\n\\n" → "# One".',
+    );
   });
 
   it('reports reordered dates from today as a change, not as time noise', () => {

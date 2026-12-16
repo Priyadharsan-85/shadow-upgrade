@@ -1,8 +1,8 @@
 import { memberName, readChangelog, relatedLines, type Changelog, type RelatedLine } from './changelog';
-import { compareSeverity, diffOutcomes, maxSeverity, typeOf, type DiffEntry, type Severity } from './diff/diff';
+import { compareSeverity, diffOutcomes, diffValues, maxSeverity, typeOf, type DiffEntry, type Severity } from './diff/diff';
 import { inputValues, partitionNoise } from './diff/noise';
 import { packageDir } from './pkg';
-import { preview, previewArgs, previewOutcome } from './preview';
+import { preview, previewArgs, previewChange, previewOutcome } from './preview';
 import { loadRecordings, newerFormatWarning, recordedVersions } from './recordings';
 import { describeSource, installPackage, type InstallOptions, type Source } from './replay/install';
 import { recordKey, replay, sandboxSupported } from './replay/runner';
@@ -206,10 +206,19 @@ export function describeDiff(entry: DiffEntry, subject = 'The return value'): st
       return `${where} is no longer present (was ${preview(entry.before, 40)}).`;
     case 'added':
       return `${where} is new (${preview(entry.after, 40)}).`;
-    case 'changed':
-      return `${where} changed: ${preview(entry.before, 40)} → ${preview(entry.after, 40)}.`;
+    case 'changed': {
+      const [before, after] = previewChange(entry.before, entry.after, 40);
+      return `${where} changed: ${before} → ${after}.`;
+    }
     case 'callback': {
       const args = entry.after !== null && typeof entry.after === 'object' && entry.after.$t === 'array' ? entry.after.v : [];
+      // Name the first argument that differs from the closest recorded call, so a reader can
+      // tell whether the callback uses it (`raw` in a token whose `text` is the same).
+      const first = entry.before && entry.after ? diffValues(entry.before, entry.after)[0] : undefined;
+      if (first) {
+        const detail = describeDiff({ ...first, path: first.path.replace(/^\$/, 'args') }, 'The arguments');
+        return `The new version calls the callback with other arguments than the old version did. ${detail}`;
+      }
       return `The new version calls the callback with (${previewArgs(args, 60)}), which the old version never did.`;
     }
   }
@@ -277,7 +286,13 @@ export function classify(record: CallRecord, replays: Replays, label: string, op
   // The old version answered every question from the recording; the new one asked a callback
   // something else. That is a change in how the library uses the app's code.
   if (c.kind === 'skipped' && c.asked) {
-    const asked: DiffEntry = { path: `$callback[${c.asked.callback}]`, kind: 'callback', severity: 'changed', after: { $t: 'array', v: c.asked.args } };
+    const asked: DiffEntry = {
+      path: `$callback[${c.asked.callback}]`,
+      kind: 'callback',
+      severity: 'changed',
+      ...(c.asked.closest ? { before: { $t: 'array', v: c.asked.closest } as Encoded } : {}),
+      after: { $t: 'array', v: c.asked.args },
+    };
     return verdict('changed', undefined, { diffs: [asked], baseline: a, candidate: c });
   }
   if (c.kind === 'skipped') return verdict('unreachable', c.reason, { baseline: a, candidate: c });
