@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-16)
 
 - The upgrade study installs **pnpm and yarn projects** with their own
   lockfile (`pnpm install --frozen-lockfile`, `yarn install` with a frozen
