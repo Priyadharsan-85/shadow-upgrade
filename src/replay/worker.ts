@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { diffValues } from '../diff/diff';
 import { handleClass, isHandle } from '../handles';
 import { createRedactor } from '../redact';
 import { CALLBACK_ARG_LIMITS, decode, encode, encodeRead, type EncodeOptions } from '../serialize';
@@ -75,6 +76,16 @@ function exportBase(loaded: unknown, keyPath: readonly string[]): unknown {
 
 const UNANSWERED = 'the version under test asked a callback something that was not recorded';
 
+/** The recorded arguments that differ least from `asked`, when there are any. */
+function closestArgs(calls: readonly { args: Encoded[] }[], asked: Encoded[]): { closest?: Encoded[] } {
+  let best: { args: Encoded[]; count: number } | undefined;
+  for (const call of calls) {
+    const count = diffValues({ $t: 'array', v: call.args }, { $t: 'array', v: asked }).length;
+    if (!best || count < best.count) best = { args: call.args, count };
+  }
+  return best ? { closest: best.args } : {};
+}
+
 type AnyFunction = (...args: unknown[]) => unknown;
 
 function withTimeout<T>(value: Promise<T>, ms: number): Promise<T> {
@@ -100,7 +111,7 @@ export class ReplaySession {
   private readonly requireFromSandbox: NodeJS.Require;
   private readonly encodeOptions: EncodeOptions;
   /** The first question a callback stand-in could not answer during the current call. */
-  private unanswered: { callback: number; args: Encoded[] } | undefined;
+  private unanswered: { callback: number; args: Encoded[]; closest?: Encoded[] } | undefined;
   /** The record being replayed, so callbacks registered earlier answer from its `laterCallbacks`. */
   private current: CallRecord | undefined;
 
@@ -200,7 +211,7 @@ export class ReplaySession {
       if (index < 0) index = keys.indexOf(key);
       const call = calls[index];
       if (!call) {
-        this.unanswered ??= { callback: id, args: asked };
+        this.unanswered ??= { callback: id, args: asked, ...closestArgs(calls, asked) };
         throw new UnansweredCallback(UNANSWERED);
       }
       used.add(index);

@@ -54,7 +54,12 @@ export type Outcome =
        * Set when the version under test asked a callback something that was
        * never recorded: which callback, and the arguments it was called with.
        */
-      asked?: { callback: number; args: Encoded[] };
+      asked?: {
+        callback: number;
+        args: Encoded[];
+        /** The recorded arguments closest to `args`, to show what differs. */
+        closest?: Encoded[];
+      };
     };
 
 /** One time the library called a callback, while the recorded call was running. */
