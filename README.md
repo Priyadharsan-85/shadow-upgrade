@@ -412,8 +412,10 @@ console.log(renderMarkdown(report));
   Under Jest, call sites in files Babel transforms can point a few lines off.
 - **Callbacks are replayed from what they answered**, not re-run. If the new
   version calls a callback with inputs the old one never used, that is
-  reported as a change ("calls the callback with …"), but what the call would
-  then return is unknown. Functions inside options objects or arrays, up to
+  reported as a change, naming the argument that differs from the closest
+  recorded one (`args[0].raw` changed: "# One\n\n" → "# One"), so you can
+  tell whether your callback uses it. What the call would then return is
+  unknown. Functions inside options objects or arrays, up to
   three levels down (`{ key: fn }`, `[step1, step2]`,
   `{ hooks: { onDay: fn } }`), are callbacks too: the library gets a copy of
   those objects for recorded calls. Async callbacks and promise arguments are
