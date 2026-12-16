@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// Finds candidate upgrades for the study on GitHub: merged Dependabot pull
-// requests that bump a direct dependency in a project with a test script.
+// Finds candidate upgrades for the study on GitHub: Dependabot pull requests
+// that bump a direct dependency in a project with a test script. Merged ones by
+// default; --unmerged for ones closed without merging, --major for bumps that
+// cross a major version (upgrades more likely to break).
 // Prints entries for study/projects.json. Needs the GitHub CLI (gh), signed in.
 //
 //   npm run build
 //   node scripts/study-find.js luxon marked --exclude study/projects.json --out candidates.json
+//   node scripts/study-find.js js-yaml yaml --major --out breaking.json
 //
 // Candidates still have to be recorded by the study container: only then is
 // it known whether their tests call the package. See docs/study.md.
@@ -15,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 
-const USAGE = 'Usage: node scripts/study-find.js <package…> [--limit <n>] [--exclude <projects.json>] [--out <file>]\n';
+const USAGE = 'Usage: node scripts/study-find.js <package…> [--limit <n>] [--major] [--unmerged] [--exclude <projects.json>] [--out <file>]\n';
 
 // GitHub's search API allows few requests a minute: pause between calls, and
 // wait longer when it answers that the rate limit was exceeded.
@@ -41,7 +44,7 @@ function gh(args) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { limit: { type: 'string' }, exclude: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { limit: { type: 'string' }, major: { type: 'boolean' }, unmerged: { type: 'boolean' }, exclude: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   if (values.help) {
     process.stdout.write(USAGE);
@@ -76,6 +79,8 @@ function main() {
       found = find.findCandidates(pkg, {
         gh,
         limit,
+        major: values.major,
+        unmerged: values.unmerged,
         exclude,
         onSkip: (pr, reason) => process.stderr.write(`study-find:   skipped ${pr.repo}#${pr.number}: ${reason}\n`),
       });
