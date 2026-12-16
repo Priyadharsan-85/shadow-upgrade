@@ -138,6 +138,10 @@ install, with shadow-upgrade linked into the project's `node_modules`, so
 `shadow-upgrade/jest` resolves:
 
 - Jest config in package.json: `"setup": "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'"`
+- Jest config in a `jest.config.js`, `.cjs`, `.mjs`, `.ts` or `.json` file:
+  `"setup": "node node_modules/shadow-upgrade/scripts/study-jest-setup.js"`. It
+  renames the config to `jest.original.config.*` and puts a wrapper in its place
+  that adds the setup file, so a config that is a function or TypeScript works too.
 - Create React App, which keeps its setup in `src/setupTests`: `"setup": "printf \"\\nrequire('shadow-upgrade/jest');\\n\" >> src/setupTests.ts"`
 
 A test script that sets `NODE_OPTIONS` replaces the recorder's preload; run the
