@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { findCandidates, isMajor, parseBump, rejectReason, setupFor, type Gh } from '../src/study-find';
+import { findCandidates, isMajor, JEST_CONFIG_SETUP, parseBump, rejectReason, setupFor, type Gh } from '../src/study-find';
 
 describe('finding study candidates', () => {
   it('reads Dependabot titles', () => {
@@ -25,7 +25,11 @@ describe('finding study candidates', () => {
   it('adds the Jest setup file where a user would', () => {
     assert.match(setupFor({ scripts: { test: 'react-scripts test' } }) ?? '', /src\/setupTests/);
     assert.equal(setupFor({ scripts: { test: 'jest --ci' }, jest: {} }), "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'");
-    assert.equal(setupFor({ scripts: { test: 'jest --ci' } }), undefined, 'a jest.config file: left to the person adding it');
+    assert.equal(setupFor({ scripts: { test: 'jest --ci' } }), undefined, 'no Jest config found');
+    assert.equal(setupFor({ scripts: { test: 'jest --ci' } }, ['README.md', 'jest.config.ts']), JEST_CONFIG_SETUP);
+    assert.equal(setupFor({ scripts: { test: "LANG='en_US' TZ=UTC yarn jest" } }, ['jest.config.js']), JEST_CONFIG_SETUP);
+    assert.equal(setupFor({ scripts: { test: 'jest' }, jest: {} }, ['jest.config.js']), "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'", 'package.json first');
+    assert.equal(setupFor({ scripts: { test: 'vitest run' } }, ['jest.config.js']), undefined, 'not run with Jest');
     assert.equal(setupFor({ scripts: { test: 'vitest run' } }), undefined);
   });
 
@@ -100,5 +104,20 @@ describe('finding study candidates', () => {
     assert.ok(!searches[0]?.includes('--merged'));
     findCandidates('js-yaml', { gh: (args) => (args[0] === 'search' ? (searches.push(args), '[]') : '') });
     assert.ok(searches[1]?.includes('--merged'), 'merged pull requests by default');
+  });
+
+  it('looks for a jest.config file only for Jest projects without Jest config in package.json', () => {
+    const asked: string[] = [];
+    const gh: Gh = (args) => {
+      asked.push(args.slice(0, 2).join(' '));
+      if (args[0] === 'search') return JSON.stringify([{ repository: { nameWithOwner: 'acme/app' }, title: 'Bump uuid from 9.0.1 to 14.0.0', number: 4 }]);
+      if (args[1] === 'repos/acme/app/pulls/4') return JSON.stringify({ base: { sha: 'abc1234', repo: { fork: false } } });
+      if (args[1] === 'repos/acme/app/contents/package.json?ref=abc1234') return Buffer.from(JSON.stringify({ dependencies: { uuid: '^9.0.1' }, scripts: { test: 'jest' } })).toString('base64');
+      if (args[1] === 'repos/acme/app/git/trees/abc1234') return 'babel.config.js\njest.config.js\npackage.json\n';
+      throw new Error(`unexpected gh ${args.join(' ')}`);
+    };
+    const [project] = findCandidates('uuid', { gh });
+    assert.equal(project?.setup, JEST_CONFIG_SETUP);
+    assert.ok(asked.includes('api repos/acme/app/git/trees/abc1234'));
   });
 });
