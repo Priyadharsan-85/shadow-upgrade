@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 (2026-12-17)
 
 - The upgrade study records **Jest projects whose config is a `jest.config`
   file**: a setup step adds `shadow-upgrade/jest` to it through a wrapper, and
