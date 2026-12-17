@@ -11,6 +11,8 @@
   project's Babel transform on shadow-upgrade's own files, so the Jest setup
   file failed to load and nothing was recorded (seen with jest-expo). A normal
   install was not affected. (#183)
+- The study results cover 33 upgrades, with habitflow-mobile (jest-expo), now
+  recorded. (#185)
 
 ## 1.0.2 (2026-12-16)
 
