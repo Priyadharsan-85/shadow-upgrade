@@ -6,6 +6,11 @@
   file**: a setup step adds `shadow-upgrade/jest` to it through a wrapper, and
   `study-find` uses it. 5 of the 16 study projects that recorded nothing were
   such projects. (#181)
+- The upgrade study **copies shadow-upgrade into each project** instead of
+  linking it. Jest followed the link outside `node_modules` and ran the
+  project's Babel transform on shadow-upgrade's own files, so the Jest setup
+  file failed to load and nothing was recorded (seen with jest-expo). A normal
+  install was not affected. (#183)
 
 ## 1.0.2 (2026-12-16)
 
