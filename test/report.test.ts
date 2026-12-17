@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { Report } from '../src/analyze';
-import { COMMENT_LIMIT, COMMENT_MARKER, fitMarkdown, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
+import { COMMENT_LIMIT, COMMENT_MARKER, fitMarkdown, FEEDBACK_URL, PROJECT_URL, REPORT_SCHEMA_VERSION, renderJson, renderMarkdown, renderText, shouldUseColor } from '../src/report';
 import { repoRoot } from './helpers';
 
 const report: Report = {
@@ -51,7 +51,13 @@ describe('markdown report', () => {
 
   it('names the shadow-upgrade version that wrote it in the footer', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { version: string };
-    assert.ok(md.trimEnd().endsWith(`[shadow-upgrade](${PROJECT_URL}) ${manifest.version}</sub>`), md.slice(-200));
+    assert.ok(md.includes(`[shadow-upgrade](${PROJECT_URL}) ${manifest.version} · `), md.slice(-300));
+  });
+
+  it('links to the feedback form, for a result that is wrong', () => {
+    assert.ok(md.trimEnd().endsWith(`[Wrong result? Tell us](${FEEDBACK_URL})</sub>`), md.slice(-200));
+    assert.equal(FEEDBACK_URL, `${PROJECT_URL}/issues/new?template=tried-it.yml`);
+    assert.ok(fs.existsSync(path.join(repoRoot, '.github', 'ISSUE_TEMPLATE', 'tried-it.yml')), 'the form it opens');
   });
 
   it('shows the headline, totals and every important change', () => {

@@ -6,6 +6,8 @@ import { toolVersion } from '../version';
 export const COMMENT_MARKER = '<!-- shadow-upgrade-report -->';
 
 export const PROJECT_URL = 'https://github.com/Priyadharsan-85/shadow-upgrade';
+/** The issue form for telling how a check went on a real project, wrong results above all. */
+export const FEEDBACK_URL = `${PROJECT_URL}/issues/new?template=tried-it.yml`;
 
 const HEADLINE: Record<Verdict, string> = {
   breaking: '🔴 **This upgrade changes behaviour your app depends on.**',
@@ -186,7 +188,7 @@ export function renderMarkdown(report: Report, options: MarkdownOptions = {}): s
     lines.push(...report.warnings.map((warning) => `> ⚠️ ${warning}`), '');
   }
   lines.push(
-    `<sub>Replayed ${plural(t.recorded, 'recorded call')} (recorded on ${report.recordedVersion}) in ${(report.durationMs / 1000).toFixed(1)}s · Unstable calls give different results on every run and are not counted as changes · [shadow-upgrade](${PROJECT_URL}) ${toolVersion()}</sub>`,
+    `<sub>Replayed ${plural(t.recorded, 'recorded call')} (recorded on ${report.recordedVersion}) in ${(report.durationMs / 1000).toFixed(1)}s · Unstable calls give different results on every run and are not counted as changes · [shadow-upgrade](${PROJECT_URL}) ${toolVersion()} · [Wrong result? Tell us](${FEEDBACK_URL})</sub>`,
   );
   return `${lines.join('\n')}\n`;
 }
