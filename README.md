@@ -469,6 +469,11 @@ shadow-upgrade is **stable** (1.0). What that means in practice:
 - **Can improve in any release:** the wording of the text and Markdown
   reports, which are written for people. Scripts should read the JSON report.
 
+**Tried it on your project?** [Tell us how it went](https://github.com/Priyadharsan-85/shadow-upgrade/issues/new?template=tried-it.yml):
+whether it recorded, and whether the verdict was right. A false alarm or a
+missed break is the most useful thing to hear about. Every Markdown report links
+the same form.
+
 ## Roadmap
 
 - [x] Publish to npm
