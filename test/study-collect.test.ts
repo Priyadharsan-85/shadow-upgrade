@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { runStudy } from '../src/study';
-import { collectRecordings, defaultInstall, installProblem, projectFolder, validateProjects, type Exec, type StudyProject } from '../src/study-collect';
+import { collectRecordings, defaultInstall, installProblem, installShadowUpgrade, projectFolder, validateProjects, type Exec, type StudyProject } from '../src/study-collect';
 import { fixture, REPLAY_OPTIONS, removeDir, repoRoot, tempDir } from './helpers';
 
 const CLI = path.join(repoRoot, 'dist', 'cli', 'index.js');
@@ -89,7 +89,7 @@ describe('collecting the study recordings', () => {
     assert.deepEqual(row?.changes, ['easydate.format()']);
   });
 
-  it('runs a setup command with shadow-upgrade linked into the project, and reports one that fails', () => {
+  it('runs a setup command with shadow-upgrade copied into the project, and reports one that fails', () => {
     const casesFile = path.join(work, 'setup-cases.json');
     const resolves = `node -e "require.resolve('shadow-upgrade/package.json')"`;
     const { cases, problems } = collectRecordings(
@@ -101,7 +101,9 @@ describe('collecting the study recordings', () => {
     );
     assert.deepEqual(cases.map((entry) => entry.name), ['with setup']);
     assert.ok(fs.existsSync(path.join(work, 'with-setup', 'setup-ran')), 'setup ran before recording');
-    assert.equal(fs.realpathSync(path.join(work, 'with-setup', 'node_modules', 'shadow-upgrade')), fs.realpathSync(repoRoot));
+    const copied = path.join(work, 'with-setup', 'node_modules', 'shadow-upgrade');
+    assert.equal(fs.lstatSync(copied).isSymbolicLink(), false, 'a copy, not a link');
+    assert.equal(fs.readFileSync(path.join(copied, 'jest.js'), 'utf8'), fs.readFileSync(path.join(repoRoot, 'jest.js'), 'utf8'));
     assert.deepEqual(problems.map((problem) => [problem.name, problem.step]), [['setup fails', 'setup']]);
   });
 
@@ -186,5 +188,65 @@ describe('installing a study project', () => {
       'npm error code EUSAGE / npm error The `npm ci` command can only install with an existing package-lock.json or / npm error npm-shrinkwrap.json with lockfileVersion >= 1.',
     );
     assert.equal(installProblem('ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile"\nfirst\nsecond'), 'ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile" / first / second', 'other tools: the last lines');
+  });
+});
+
+describe('putting shadow-upgrade into a study project', () => {
+  /** A package folder with dist/cli/index.js, and a project folder. */
+  function folders(): { pkg: string; cli: string; project: string; target: string } {
+    const pkg = tempDir('study-pkg');
+    fs.mkdirSync(path.join(pkg, 'dist', 'cli'), { recursive: true });
+    fs.writeFileSync(path.join(pkg, 'dist', 'cli', 'index.js'), '// cli');
+    fs.writeFileSync(path.join(pkg, 'package.json'), '{"name":"shadow-upgrade"}');
+    fs.writeFileSync(path.join(pkg, 'jest.js'), '// jest');
+    fs.mkdirSync(path.join(pkg, 'scripts'));
+    fs.writeFileSync(path.join(pkg, 'scripts', 'study-jest-setup.js'), '// setup');
+    const project = tempDir('study-project');
+    return { pkg, cli: path.join(pkg, 'dist', 'cli', 'index.js'), project, target: path.join(project, 'node_modules', 'shadow-upgrade') };
+  }
+
+  it('copies it into node_modules, so Jest leaves its files alone', () => {
+    const { pkg, cli, project, target } = folders();
+    try {
+      installShadowUpgrade(project, cli);
+      assert.equal(fs.lstatSync(target).isSymbolicLink(), false);
+      for (const file of ['package.json', 'jest.js', 'dist/cli/index.js', 'scripts/study-jest-setup.js']) assert.ok(fs.existsSync(path.join(target, file)), file);
+    } finally {
+      removeDir(pkg);
+      removeDir(project);
+    }
+  });
+
+  it('replaces a link from an earlier run without touching what it pointed to', () => {
+    const { pkg, cli, project, target } = folders();
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.symlinkSync(pkg, target, 'junction');
+      installShadowUpgrade(project, cli);
+      assert.equal(fs.lstatSync(target).isSymbolicLink(), false);
+      assert.ok(fs.existsSync(path.join(pkg, 'dist', 'cli', 'index.js')), 'the package itself is still there');
+    } finally {
+      removeDir(pkg);
+      removeDir(project);
+    }
+  });
+
+  it('refreshes its own copy, and leaves one the project installed', () => {
+    const { pkg, cli, project, target } = folders();
+    try {
+      installShadowUpgrade(project, cli);
+      fs.writeFileSync(path.join(pkg, 'jest.js'), '// newer');
+      installShadowUpgrade(project, cli);
+      assert.equal(fs.readFileSync(path.join(target, 'jest.js'), 'utf8'), '// newer');
+
+      removeDir(target);
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(path.join(target, 'package.json'), '{"name":"shadow-upgrade","version":"0.9.0"}');
+      installShadowUpgrade(project, cli);
+      assert.equal(fs.readFileSync(path.join(target, 'package.json'), 'utf8'), '{"name":"shadow-upgrade","version":"0.9.0"}');
+    } finally {
+      removeDir(pkg);
+      removeDir(project);
+    }
   });
 });

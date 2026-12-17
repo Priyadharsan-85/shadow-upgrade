@@ -38,7 +38,7 @@ export interface StudyProject {
   install?: string;
   /**
    * A command run after install and before recording, for what a user adds
-   * once, such as the Jest setup file. shadow-upgrade is linked into the
+   * once, such as the Jest setup file. shadow-upgrade is copied into the
    * project's node_modules first, as if it were installed.
    */
   setup?: string;
@@ -147,17 +147,35 @@ export function installProblem(output: string): string {
   return reasons.length > 0 ? reasons.join(' / ') : tail(output);
 }
 
+/** Marks a copy study-collect made, so a later run may replace it. */
+const COPY_MARK = '.study-copy';
+
 /**
- * Links the shadow-upgrade package that `cli` belongs to into the project's
+ * Copies the shadow-upgrade package that `cli` belongs to into the project's
  * node_modules, so a setup file such as `shadow-upgrade/jest` resolves as it
- * would after installing it. An installed copy is left alone.
+ * would after installing it. A copy, not a link: Jest follows a link to its real
+ * path, and outside node_modules it runs the project's Babel transform on
+ * shadow-upgrade's own files. A copy the project installed itself is left alone;
+ * a link or a copy from an earlier run is replaced.
  */
-export function linkShadowUpgrade(projectDir: string, cli: string): void {
-  const link = path.join(projectDir, 'node_modules', 'shadow-upgrade');
-  if (fs.existsSync(link)) return;
-  fs.mkdirSync(path.dirname(link), { recursive: true });
-  // cli is <package>/dist/cli/index.js. A junction needs no extra rights on Windows.
-  fs.symlinkSync(path.resolve(path.dirname(cli), '..', '..'), link, 'junction');
+export function installShadowUpgrade(projectDir: string, cli: string): void {
+  const target = path.join(projectDir, 'node_modules', 'shadow-upgrade');
+  // cli is <package>/dist/cli/index.js.
+  const source = path.resolve(path.dirname(cli), '..', '..');
+  const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (existing?.isSymbolicLink()) {
+    // Removes the link (or junction) itself, never what it points to.
+    fs.unlinkSync(target);
+  } else if (existing) {
+    if (!fs.existsSync(path.join(target, COPY_MARK))) return;
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+  fs.mkdirSync(target, { recursive: true });
+  for (const entry of ['package.json', 'jest.js', 'dist', 'scripts']) {
+    const from = path.join(source, entry);
+    if (fs.existsSync(from)) fs.cpSync(from, path.join(target, entry), { recursive: true });
+  }
+  fs.writeFileSync(path.join(target, COPY_MARK), '');
 }
 
 /** Collects every project, one after another; a project that fails is reported, not thrown. */
@@ -215,7 +233,7 @@ export function collectRecordings(projects: StudyProject[], options: CollectOpti
       }
     }
     if (project.setup !== undefined) {
-      linkShadowUpgrade(dir, options.cli);
+      installShadowUpgrade(dir, options.cli);
       const prepared = exec(project.setup, dir, timeoutMs);
       if (prepared.status !== 0) {
         fail('setup', tail(prepared.output));
