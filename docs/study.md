@@ -134,7 +134,7 @@ commit **before** the Dependabot or Renovate pull request:
 | `setup` | A command run after install, for what a user adds once (see below) |
 
 Some projects need what a user adds once before recording. `setup` runs after
-install, with shadow-upgrade linked into the project's `node_modules`, so
+install, with shadow-upgrade copied into the project's `node_modules`, so
 `shadow-upgrade/jest` resolves:
 
 - Jest config in package.json: `"setup": "npm pkg set 'jest.setupFilesAfterEnv[]=shadow-upgrade/jest'"`
