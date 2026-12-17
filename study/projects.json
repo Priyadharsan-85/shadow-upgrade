@@ -256,5 +256,14 @@
     "package": "uuid",
     "to": "14.0.3",
     "test": "CI=true npm test"
+  },
+  {
+    "name": "habitflow-mobile: uuid 13.0.2 → 14.0.3",
+    "repo": "https://github.com/tsk-brc/habitflow-mobile.git",
+    "commit": "348a03316e137458a9e13fe2eb4ca00a9181fc35",
+    "package": "uuid",
+    "to": "14.0.3",
+    "setup": "node node_modules/shadow-upgrade/scripts/study-jest-setup.js",
+    "test": "CI=true npm test"
   }
 ]
