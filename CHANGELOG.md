@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Markdown report (and so the pull request comment) ends with a **"Wrong
+  result? Tell us"** link to a short form: what was checked, whether it
+  recorded, and whether the verdict was right. The README links it too. (#189)
+
 ## 1.0.3 (2026-12-17)
 
 - The upgrade study records **Jest projects whose config is a `jest.config`
