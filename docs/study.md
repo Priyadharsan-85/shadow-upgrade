@@ -15,10 +15,10 @@ The study container ran on 57 real projects found with
 Dependabot or Renovate that bump `marked`, `date-fns`, `dayjs`, `luxon`,
 `semver`, `yaml`, `js-yaml` or `uuid`. A first search took any merged upgrade;
 a second took only upgrades across a major version (`--major`), which are
-likelier to break. 32 could be recorded; those are listed in
+likelier to break. 33 could be recorded; those are listed in
 [`study/projects.json`](../study/projects.json).
 
-**32 upgrades, 46,208 calls compared: 1 breaking, 2 to review, 29 safe.**
+**33 upgrades, 46,211 calls compared: 1 breaking, 2 to review, 30 safe.**
 
 - **Breaking, and a real break:** hagaki, js-yaml 3.15.3 → 5.6.0. Its
   front-matter code calls `yaml.safeLoad()` and `yaml.safeDump()`, which
@@ -29,7 +29,7 @@ likelier to break. 32 could be recorded; those are listed in
   either field; trayful's `html` hook outputs `text`, so its HTML loses two
   trailing newlines, which a browser does not show. The report names the field
   that changed, so this takes a minute to check.
-- **Safe:** the other 29, among them 6 date-fns 3 → 4 upgrades and 3 uuid
+- **Safe:** the other 30, among them 6 date-fns 3 → 4 upgrades and 4 uuid
   upgrades to 14.
 
 Two false alarms were found and fixed in shadow-upgrade along the way. Random
@@ -73,6 +73,7 @@ argument differed (#175).
 | litgen: uuid 10.0.0 → 14.0.3 | safe | 17788 | 0 | 0 | 20 | 0 |
 | BV-BRC-UserManagement: uuid 11.1.1 → 14.0.0 | safe | 6 | 0 | 0 | 0 | 0 |
 | Macrohard-Done: uuid 11.1.1 → 14.0.3 | safe | 20673 | 0 | 0 | 3 | 0 |
+| habitflow-mobile: uuid 13.0.2 → 14.0.3 | safe | 3 | 0 | 0 | 0 | 0 |
 
 What the other columns mean here:
 
@@ -89,12 +90,13 @@ What the other columns mean here:
   version asked a callback something that was not recorded, and in html-server
   and trayful some callbacks were called more than 1,000 times.
 
-25 of the 57 projects could not be recorded. 8 failed to install in the
+24 of the 57 projects could not be recorded. 8 failed to install in the
 container: peer-dependency conflicts (2), network errors (2), no lockfile (2),
 a pnpm lockfile that does not match the project's own `overrides`, and a
 project that needs pnpm 11 without naming it in `packageManager`. One commit
-no longer exists. In 16 the tests never called the package from the project's
-own code, so there was nothing to record.
+no longer exists. In 15 the tests never called the package from the project's
+own code, so there was nothing to record; in two of those the tests themselves
+fail at that commit (they import files that are not there).
 
 What this shows: on real projects the tool records and replays tens of
 thousands of calls, caught the one real break among these upgrades, and, with
