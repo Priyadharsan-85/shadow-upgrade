@@ -1,0 +1,77 @@
+name: I tried it on my project
+description: Tell us how shadow-upgrade did on a real upgrade, good or bad
+title: "Tried it: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying shadow-upgrade. A few minutes here helps more than anything else: it is how we learn whether its verdicts are right on real projects. Leave out anything private.
+  - type: input
+    id: upgrade
+    attributes:
+      label: Upgrade checked
+      description: Package and versions.
+      placeholder: dayjs 1.11.10 → 1.11.13
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How you ran it
+      options:
+        - GitHub Action on a Dependabot or Renovate pull request
+        - CLI (record, then check or review)
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: What the recording ran
+      options:
+        - Jest
+        - Vitest
+        - Node's test runner or mocha
+        - Scripts or a server
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: recorded
+    attributes:
+      label: Did it record calls?
+      options:
+        - "Yes"
+        - No, nothing was recorded
+        - Only some of what I expected
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Verdict
+      options:
+        - Safe
+        - Review (changed)
+        - Breaking
+        - It did not get that far
+    validations:
+      required: true
+  - type: dropdown
+    id: right
+    attributes:
+      label: Was the verdict right?
+      description: For example, a reported change that does not matter to your app, or a break it missed.
+      options:
+        - "Yes"
+        - No, it reported a change that does not matter (false alarm)
+        - No, it missed a change that did matter
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: What was confusing, slow or missing; the part of the report that was wrong, if any.
