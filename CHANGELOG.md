@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 (2026-12-17)
 
 - The Markdown report (and so the pull request comment) ends with a **"Wrong
   result? Tell us"** link to a short form: what was checked, whether it
